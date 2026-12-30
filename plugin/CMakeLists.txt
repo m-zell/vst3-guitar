@@ -9,7 +9,7 @@ if(APPLE)
     list(APPEND GUITAR_FORMATS AU)
 endif()
 
-iplug_add_plugin(Guitar
+iplug_add_plugin(ZATAmpSim
     SOURCES
         config.h
         Editor.cpp

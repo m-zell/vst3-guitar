@@ -1,19 +1,20 @@
 // Names and properties of the plugin, read by iPlug2
-#define PLUG_NAME "Guitar"
-#define PLUG_MFR "m-zell"
+#define PLUG_NAME "ZAT Amp Sim" // short for Zell Audio Tech Amp Simulation
+#define PLUG_MFR "Zell Audio Tech"
 #define PLUG_VERSION_HEX 0x00000100
 #define PLUG_VERSION_STR "0.1.0"
-#define PLUG_UNIQUE_ID 'Gtar'
-#define PLUG_MFR_ID 'Mzel'
+// Hosts recognise the plugin in saved projects by these two codes, so they must never change after a release
+#define PLUG_UNIQUE_ID 'ZAmp'
+#define PLUG_MFR_ID 'ZlAT'
 #define PLUG_URL_STR "https://github.com/m-zell/vst3-guitar"
 #define PLUG_EMAIL_STR ""
 #define PLUG_COPYRIGHT_STR "Copyright 2026 m-zell"
 #define PLUG_CLASS_NAME GuitarPlugin
 
-#define BUNDLE_NAME "Guitar"
-#define BUNDLE_MFR "m-zell"
+#define BUNDLE_NAME "ZATAmpSim"
+#define BUNDLE_MFR "ZellAudioTech"
 #define BUNDLE_DOMAIN "com"
-#define SHARED_RESOURCES_SUBPATH "Guitar"
+#define SHARED_RESOURCES_SUBPATH "ZATAmpSim"
 
 // Mono or stereo in, a stereo mix and four auxiliary stereo buses out. Audio Unit effects only get the mix, because
 // hosts such as Logic offer several outputs for instruments only
@@ -36,11 +37,11 @@
 #define PLUG_SHARED_RESOURCES 0
 #define PLUG_HOST_RESIZE 0
 
-#define AUV2_ENTRY Guitar_Entry
-#define AUV2_ENTRY_STR "Guitar_Entry"
-#define AUV2_FACTORY Guitar_Factory
-#define AUV2_VIEW_CLASS Guitar_View
-#define AUV2_VIEW_CLASS_STR "Guitar_View"
+#define AUV2_ENTRY ZATAmpSim_Entry
+#define AUV2_ENTRY_STR "ZATAmpSim_Entry"
+#define AUV2_FACTORY ZATAmpSim_Factory
+#define AUV2_VIEW_CLASS ZATAmpSim_View
+#define AUV2_VIEW_CLASS_STR "ZATAmpSim_View"
 
 #define VST3_SUBCATEGORY "Fx|Distortion"
 

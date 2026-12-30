@@ -3,6 +3,7 @@
 ## Unreleased
 
 - New effect Swedish Chainsaw: component-level model of the heavy metal pedal behind the Swedish death metal sound, with the preset `swedish_death.json`
+- The plugin is called ZAT Amp Sim, short for Zell Audio Tech Amp Simulation, and has new identifiers. Hosts see it as a different plugin than the earlier test builds named "Guitar".
 
 ## 0.1.0
 

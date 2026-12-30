@@ -6,17 +6,17 @@
 	<array>
 		<dict>
 			<key>description</key>
-			<string>Guitar</string>
+			<string>Zell Audio Tech Amp Simulation</string>
 			<key>factoryFunction</key>
-			<string>Guitar_Factory</string>
+			<string>ZATAmpSim_Factory</string>
 			<key>manufacturer</key>
-			<string>Mzel</string>
+			<string>ZlAT</string>
 			<key>name</key>
-			<string>m-zell: Guitar</string>
+			<string>Zell Audio Tech: ZAT Amp Sim</string>
 			<key>sandboxSafe</key>
 			<true/>
 			<key>subtype</key>
-			<string>Gtar</string>
+			<string>ZAmp</string>
 			<key>type</key>
 			<string>aufx</string>
 			<key>version</key>
@@ -28,21 +28,21 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>English</string>
 	<key>CFBundleExecutable</key>
-	<string>Guitar</string>
+	<string>ZATAmpSim</string>
 	<key>CFBundleGetInfoString</key>
-	<string>Guitar v0.1.0 Copyright 2026 m-zell</string>
+	<string>ZAT Amp Sim v0.1.0 Copyright 2026 m-zell</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.m-zell.audiounit.Guitar</string>
+	<string>com.ZellAudioTech.audiounit.ZATAmpSim</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Guitar</string>
+	<string>ZAT Amp Sim</string>
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>0.1.0</string>
 	<key>CFBundleSignature</key>
-	<string>Gtar</string>
+	<string>ZAmp</string>
 	<key>CFBundleVersion</key>
 	<string>0.1.0</string>
 	<key>CSResourcesFileMapped</key>
@@ -50,6 +50,6 @@
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>NSPrincipalClass</key>
-	<string>Guitar_View</string>
+	<string>ZATAmpSim_View</string>
 </dict>
 </plist>
