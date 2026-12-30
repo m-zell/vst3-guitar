@@ -1,0 +1,6 @@
+GUITAR for Windows 10 or 11, 64 bit
+
+1. Copy the whole folder Guitar.vst3 to:  C:\Program Files\Common Files\VST3
+2. The plugin is not signed. If Windows shows a warning, choose "More info" and "Run anyway".
+3. Let your host scan for new plugins and put Guitar on an audio track with a dry guitar.
+4. The folder "presets" contains rigs for the button "Load Preset".

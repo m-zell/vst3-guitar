@@ -1,0 +1,29 @@
+// Everything that Windows needs inside of the plugin: the font and the properties of the file
+#include <winver.h>
+#include "../config.h"
+
+ROBOTO_FN TTF ROBOTO_FN
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 0,1,0,0
+PRODUCTVERSION 0,1,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_DLL
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", PLUG_MFR
+            VALUE "FileDescription", PLUG_NAME
+            VALUE "FileVersion", PLUG_VERSION_STR
+            VALUE "LegalCopyright", PLUG_COPYRIGHT_STR
+            VALUE "ProductName", PLUG_NAME
+            VALUE "ProductVersion", PLUG_VERSION_STR
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

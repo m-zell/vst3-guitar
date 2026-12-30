@@ -1,0 +1,313 @@
+#include "RealtimeGuard.h"
+#include "TestHelpers.h"
+#include "doctest.h"
+#include "gtr/Engine.h"
+#include "gtr/ir/StockCabinets.h"
+#include "gtr/ir/WavFile.h"
+
+#include <atomic>
+#include <chrono>
+#include <thread>
+
+using namespace gtr;
+using namespace test;
+
+TEST_SUITE_BEGIN("engine");
+
+namespace
+{
+
+/** Plays a mono signal and returns the main bus. */
+Signal play(Engine& engine, const Signal& input, int blockSize = 256)
+{
+    Signal left(input.size()), right(input.size());
+    for (int start = 0; start < int(input.size()); start += blockSize)
+    {
+        const float* inputs[] = {input.data() + start};
+        float* outputs[] = {left.data() + start, right.data() + start};
+        engine.process(inputs, 1, outputs, 2, std::min(blockSize, int(input.size()) - start));
+    }
+    return left;
+}
+
+} // namespace
+
+TEST_CASE("the default rig plays at a sensible level and knows its latency")
+{
+    Engine engine(builtinRegistry());
+    engine.prepare(48000);
+    CHECK(engine.graph().nodes().size() == 11);
+    CHECK(engine.latencySamples() == 81); // overdrive, distortion and amplifier, 27 samples each
+
+    const auto input = pluck(110, 48000, 24000);
+    const auto clean = toDb(rms(play(engine, input)) / rms(input));
+    CHECK(clean > -9);
+    CHECK(clean < 9);
+
+    engine.findParameter("path_a/mute")->setValue(1);
+    engine.findParameter("path_b/mute")->setValue(0);
+    const auto highGain = toDb(rms(play(engine, input)) / rms(input));
+    CHECK(highGain > -6);
+    CHECK(highGain < 12);
+}
+
+TEST_CASE("the output does not depend on the block size or the sample type")
+{
+    const auto input = pluck(110, 48000, 9600);
+    const auto playWith = [&](int blockSize)
+    {
+        Engine engine(builtinRegistry());
+        engine.prepare(48000);
+        engine.findParameter("path_b/mute")->setValue(0);
+        return play(engine, input, blockSize);
+    };
+    const auto reference = playWith(64);
+    CHECK(playWith(9600) == reference);
+
+    // Controls move once per engine block, so other sizes differ a little while a control settles at the start
+    const auto odd = playWith(37);
+    float difference = 0;
+    for (size_t i = 0; i < odd.size(); ++i)
+        difference = std::max(difference, std::abs(odd[i] - reference[i]));
+    CHECK(difference < 1e-3f);
+}
+
+TEST_CASE("the guard notices allocations, otherwise the next test would prove nothing")
+{
+#if !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__)
+    const RealtimeGuard guard;
+    auto* volatile memory = new int(1);
+    delete memory;
+    const auto violations = guard.violations();
+    CHECK(violations >= 2);
+#endif
+}
+
+TEST_CASE("the audio thread never allocates or locks, whatever happens around it")
+{
+    TemporaryFile file("ir.wav");
+    REQUIRE(writeWavFile(file.path(), {44100, {synthesizeCabinet(Enclosure::Open2x12, 44100)}}));
+
+    Engine engine(builtinRegistry());
+    engine.prepare(48000);
+    const auto input = pluck(110, 48000, 4800);
+    Signal left(input.size()), right(input.size());
+    const float* inputs[] = {input.data(), input.data()};
+    float* outputs[] = {left.data(), right.data(), nullptr, nullptr, right.data()};
+
+    int violations = 0;
+    const auto playGuarded = [&]
+    {
+        const RealtimeGuard guard;
+        engine.process(inputs, 2, outputs, 5, int(input.size()));
+        violations += guard.violations();
+    };
+
+    playGuarded();
+    CHECK(violations == 0);
+
+    // Every parameter, one after the other, to both ends
+    for (const auto& entry : engine.parameters())
+        for (const auto value : {0.0, 1.0})
+        {
+            engine.setHostValue(entry.slot, value);
+            const RealtimeGuard guard;
+            engine.process(inputs, 2, outputs, 5, 512);
+            violations += guard.violations();
+        }
+    CHECK(violations == 0);
+
+    // A new impulse response arrives
+    REQUIRE(engine.module("cab_a")->setProperty("ir_file", file.path()));
+    engine.findParameter("cab_a/source")->setValue(1);
+    engine.impulseLoader().waitUntilIdle();
+    playGuarded();
+    REQUIRE(engine.module("cab_a")->setProperty("ir_file", file.path()));
+    engine.impulseLoader().waitUntilIdle();
+    playGuarded();
+    CHECK(violations == 0);
+
+    // The graph changes, twice in a row
+    auto graph = engine.graph();
+    graph.addNode("chorus2", "effect.chorus");
+    CHECK(graph.insertBetween("cab_a", "path_a", "chorus2"));
+    REQUIRE(engine.setGraph(graph));
+    graph.removeNode("chorus2");
+    graph.connect("cab_a", "path_a");
+    REQUIRE(engine.setGraph(graph));
+    playGuarded();
+    engine.reset();
+    playGuarded();
+    CHECK(violations == 0);
+}
+
+TEST_CASE("an impulse response from a file replaces the stock cabinet and survives a new sample rate")
+{
+    TemporaryFile file("ir.wav");
+    Signal click(200, 0.0f);
+    click[0] = 1.0f;
+    REQUIRE(writeWavFile(file.path(), {48000, {click}}));
+
+    ModuleRegistry registry;
+    registerBuiltinModules(registry);
+    Engine engine(registry);
+    AudioGraph graph;
+    auto& cabinet = graph.addNode("cab", "cab.speaker");
+    cabinet.state.parameters = {{"source", 1}, {"mic_on", 0}};
+    cabinet.state.properties = {{"ir_file", file.path()}};
+    graph.connectChain({"input", "cab", "output.main"});
+    REQUIRE(engine.setGraph(graph));
+
+    const auto input = noise(0.5f, 4800);
+    for (const auto rate : {48000.0, 96000.0, 48000.0})
+    {
+        engine.prepare(rate);
+        CHECK(engine.module("cab")->status().empty());
+        const auto output = play(engine, input);
+        CHECK(rms(output, 480) == doctest::Approx(rms(input, 480)).epsilon(0.05));
+        if (rate == 48000)
+            CHECK(output[2000] == doctest::Approx(input[2000]).epsilon(1e-3));
+    }
+
+    // A missing file leaves the module usable and keeps the path for the day the file returns
+    cabinet.state.properties = {{"ir_file", "/does/not/exist.wav"}};
+    Engine other(registry);
+    REQUIRE(other.setGraph(graph));
+    other.prepare(48000);
+    CHECK(rms(play(other, input)) > 0.01);
+    CHECK(other.module("cab")->status().find("exist.wav") != std::string::npos);
+    CHECK(other.graph().nodes()[0].state.properties.at("ir_file") == "/does/not/exist.wav");
+}
+
+TEST_CASE("presets restore graph, parameters, tuner, file paths and host slots")
+{
+    Engine engine(builtinRegistry());
+    auto graph = engine.graph();
+    graph.addNode("od2", "effect.overdrive", "Second Overdrive").state.parameters["drive"] = 7.5;
+    CHECK(graph.insertBetween("distortion", "amp_b", "od2"));
+    graph.find("cab_b")->state.properties["ir_file"] = "/some/where/\xC3\xA4.wav";
+    REQUIRE(engine.setGraph(graph));
+    engine.findParameter("amp_a/treble")->setValue(8.25);
+    engine.findParameter("chorus/bypass")->setValue(0);
+    engine.findParameter("tuner/reference")->setValue(432);
+
+    TemporaryFile file("preset.json");
+    REQUIRE(savePresetFile(file.path(), engine.savePreset("My Rig")));
+    Preset loaded;
+    REQUIRE(loadPresetFile(file.path(), loaded));
+    CHECK(loaded.name == "My Rig");
+
+    Engine other(builtinRegistry());
+    REQUIRE(other.loadPreset(loaded));
+    CHECK(presetToJson(other.savePreset("My Rig")) == presetToJson(engine.savePreset("My Rig")));
+    CHECK(other.findParameter("amp_a/treble")->value() == 8.25f);
+    CHECK(other.findParameter("od2/drive")->value() == 7.5f);
+    CHECK(other.findParameter("tuner/reference")->value() == 432);
+    CHECK(other.graph().connections() == engine.graph().connections());
+}
+
+TEST_CASE("damaged presets change nothing")
+{
+    Engine engine(builtinRegistry());
+    const auto before = presetToJson(engine.savePreset());
+    Preset preset;
+    for (const auto* text : {"", "{}", "[1]", "{\"format\":\"vst3-guitar.preset\",\"version\":1}",
+                             "{\"format\":\"vst3-guitar.preset\",\"version\":99,\"graph\":{\"nodes\":[],\"connections\":[]}}"})
+        CHECK_FALSE(presetFromJson(text, preset));
+
+    preset = engine.savePreset();
+    preset.graph.addNode("x", "amp.from_the_future");
+    CHECK_FALSE(engine.loadPreset(preset));
+    CHECK(presetToJson(engine.savePreset()) == before);
+}
+
+TEST_CASE("changing the graph while playing neither clicks nor interrupts modules that stay")
+{
+    ModuleRegistry registry;
+    registerBuiltinModules(registry);
+    Engine engine(registry);
+    AudioGraph graph;
+    graph.addNode("a", "utility.path");
+    graph.connectChain({"input", "a", "output.main"});
+    REQUIRE(engine.setGraph(graph));
+    engine.prepare(48000);
+    const auto* module = engine.module("a");
+
+    const auto input = sine(100, 0.5, 48000, 9600);
+    auto output = play(engine, {input.begin(), input.begin() + 4800});
+    graph.addNode("b", "utility.path").state.parameters["level"] = -6;
+    CHECK(graph.insertBetween("a", "output.main", "b"));
+    REQUIRE(engine.setGraph(graph));
+    CHECK(engine.module("a") == module);
+    const auto rest = play(engine, {input.begin() + 4800, input.end()});
+    output.insert(output.end(), rest.begin(), rest.end());
+
+    float largestStep = 0;
+    for (size_t i = 1; i < output.size(); ++i)
+        largestStep = std::max(largestStep, std::abs(output[i] - output[i - 1]));
+    CHECK(largestStep < 0.02f); // the sine itself moves by 0.0065, the 4 ms fade adds up to 0.0026
+    CHECK(peak(output, 7200) == doctest::Approx(0.25f).epsilon(0.01));
+}
+
+TEST_CASE("host values arrive while playing and while stopped")
+{
+    Engine engine(builtinRegistry());
+    const auto slotOf = [&](const char* address)
+    {
+        for (const auto& entry : engine.parameters())
+            if (entry.address == address)
+                return entry.slot;
+        return -1;
+    };
+    CHECK(slotOf("tuner/enabled") == 0);
+
+    engine.setHostValue(slotOf("amp_a/volume"), 1.0);
+    engine.housekeeping();
+    CHECK(engine.findParameter("amp_a/volume")->value() == 10);
+
+    engine.prepare(48000);
+    engine.setHostValue(slotOf("amp_a/volume"), 0.5);
+    play(engine, Signal(64, 0.0f));
+    CHECK(engine.findParameter("amp_a/volume")->value() == 5);
+}
+
+TEST_CASE("audio, main thread and loader work at the same time")
+{
+    TemporaryFile file("ir.wav");
+    REQUIRE(writeWavFile(file.path(), {48000, {synthesizeCabinet(Enclosure::Open1x10, 48000)}}));
+    Engine engine(builtinRegistry());
+    engine.prepare(48000);
+
+    std::atomic<bool> done{false};
+    std::atomic<bool> finite{true};
+    std::thread audio(
+        [&]
+        {
+            const auto input = noise(0.3f, 512);
+            while (!done)
+                for (const auto sample : play(engine, input, 100))
+                    if (!std::isfinite(sample))
+                        finite = false;
+        });
+
+    const auto original = engine.graph();
+    auto changed = original;
+    changed.addNode("extra", "effect.distortion");
+    CHECK(changed.insertBetween("overdrive", "distortion", "extra"));
+    for (int i = 0; i < 40; ++i)
+    {
+        CHECK(engine.setGraph(i % 2 ? original : changed));
+        CHECK(engine.module("cab_a")->setProperty("ir_file", file.path()));
+        engine.findParameter("cab_a/source")->setValue(i % 3 != 0);
+        engine.setHostValue(i % 60, 0.1 * (i % 10));
+        (void)engine.savePreset();
+        (void)engine.tunerReading();
+        engine.housekeeping();
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    }
+    done = true;
+    audio.join();
+    CHECK(finite);
+}
+
+TEST_SUITE_END();

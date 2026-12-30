@@ -1,0 +1,151 @@
+# The core is tested on Linux at every push, which is quick and cheap. The plugin is built for macOS and Windows when a
+# version is tagged (then it also creates a release) or when started by hand: in private repositories Mac minutes count
+# tenfold and Windows minutes twice. For a public repository add "pull_request:" to the triggers.
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      system:
+        type: choice
+        options: [both, mac, windows]
+        default: both
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        sanitizer: ["none", "address,undefined", "thread"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          flags=""
+          if [ "${{ matrix.sanitizer }}" != none ]; then flags="-fsanitize=${{ matrix.sanitizer }}"; fi
+          cmake -S . -B build -DGUITAR_PLUGIN=OFF -DGUITAR_WARNINGS_AS_ERRORS=ON -DCMAKE_CXX_FLAGS="$flags"
+          cmake --build build --parallel
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --parallel 4
+
+  mac:
+    if: github.event_name == 'workflow_dispatch' && inputs.system != 'windows' || startsWith(github.ref, 'refs/tags/')
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -S . -B build -G Xcode
+          cmake --build build --config Release --parallel -- -quiet
+          # Xcode adds a folder per configuration, so bring the plugins to a fixed place
+          mkdir package
+          for bundle in Guitar.vst3 Guitar.component; do
+            ditto "$(find build -type d -name "$bundle" -path '*out*' | head -n 1)" "package/$bundle"
+            test -f "package/$bundle/Contents/MacOS/Guitar"
+          done
+      - name: Sign for local use
+        run: |
+          for plugin in package/Guitar.vst3 package/Guitar.component; do
+            codesign --force --deep --sign - "$plugin"
+            codesign --verify --deep --strict "$plugin"
+            lipo -archs "$plugin/Contents/MacOS/Guitar"
+          done
+      - name: Test
+        run: |
+          ctest --test-dir build -C Release --output-on-failure --parallel 3
+          python3 -m venv venv
+          venv/bin/pip install -q numpy pedalboard
+          venv/bin/python tests/plugin_test.py package/Guitar.vst3 "$(find build -type f -name guitar_render | head -n 1)"
+      - name: Validate the VST3 with pluginval
+        run: |
+          curl -sSfL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 8 --validate-in-process --skip-gui-tests \
+            --validate "$PWD/package/Guitar.vst3"
+      - name: Validate the Audio Unit with auval
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          ditto package/Guitar.component ~/Library/Audio/Plug-Ins/Components/Guitar.component
+          killall -9 AudioComponentRegistrar || true
+          auval -v aufx Gtar Mzel
+      - name: Pack
+        if: ${{ !cancelled() }}
+        run: |
+          cp docs/INSTALL_macOS.txt LICENSE THIRD_PARTY_LICENSES.md package/
+          cp -R presets package/presets
+          ditto -c -k --norsrc package Guitar_macOS.zip
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: Guitar_macOS
+          path: Guitar_macOS.zip
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --prerelease --title "Guitar $GITHUB_REF_NAME" \
+            --notes "See CHANGELOG.md. The ZIP files contain the installation steps." || true
+          gh release upload "$GITHUB_REF_NAME" Guitar_macOS.zip
+
+  windows:
+    if: github.event_name == 'workflow_dispatch' && inputs.system != 'mac' || startsWith(github.ref, 'refs/tags/')
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -S . -B build -A x64
+          cmake --build build --config Release --parallel -- -v:minimal
+          mkdir package
+          cp -r build/out/Guitar.vst3 package/
+          test -f package/Guitar.vst3/Contents/x86_64-win/Guitar.vst3
+      - name: Test
+        run: |
+          ctest --test-dir build -C Release --output-on-failure --parallel 4
+          python -m pip install -q numpy pedalboard
+          # This host wants the file inside of the bundle
+          python tests/plugin_test.py package/Guitar.vst3/Contents/x86_64-win/Guitar.vst3 build/Release/guitar_render.exe
+      - name: Validate the VST3 with pluginval
+        if: ${{ !cancelled() }}
+        run: |
+          curl -sSfL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
+          7z x -bso0 pluginval.zip
+          ./pluginval.exe --strictness-level 8 --validate-in-process --skip-gui-tests --validate "$(cygpath -w "$PWD/package/Guitar.vst3")"
+      - name: Pack
+        if: ${{ !cancelled() }}
+        run: |
+          cp docs/INSTALL_Windows.txt LICENSE THIRD_PARTY_LICENSES.md package/
+          cp -r presets package/presets
+          cd package && 7z a -bso0 ../Guitar_Windows.zip .
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: Guitar_Windows
+          path: Guitar_Windows.zip
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --prerelease --title "Guitar $GITHUB_REF_NAME" \
+            --notes "See CHANGELOG.md. The ZIP files contain the installation steps." || true
+          gh release upload "$GITHUB_REF_NAME" Guitar_Windows.zip

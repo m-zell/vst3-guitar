@@ -1,0 +1,157 @@
+#include "gtr/state/Preset.h"
+
+#include <nlohmann/json.hpp>
+
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+namespace gtr
+{
+
+namespace
+{
+
+using Json = nlohmann::ordered_json;
+
+constexpr const char* kFormat = "vst3-guitar.preset";
+constexpr int kVersion = 1;
+
+std::filesystem::path pathFromUtf8(const std::string& text)
+{
+    return {std::u8string(text.begin(), text.end())};
+}
+
+Json stateToJson(const ModuleState& state)
+{
+    Json json;
+    json["parameters"] = Json::object();
+    for (const auto& [id, value] : state.parameters)
+        json["parameters"][id] = value;
+    if (!state.properties.empty())
+        json["properties"] = state.properties;
+    return json;
+}
+
+ModuleState stateFromJson(const Json& json)
+{
+    ModuleState state;
+    if (json.contains("parameters"))
+        state.parameters = json.at("parameters").get<std::map<std::string, double>>();
+    if (json.contains("properties"))
+        state.properties = json.at("properties").get<std::map<std::string, std::string>>();
+    return state;
+}
+
+} // namespace
+
+std::string presetToJson(const Preset& preset)
+{
+    Json json;
+    json["format"] = kFormat;
+    json["version"] = kVersion;
+    json["name"] = preset.name;
+    json["tuner"] = stateToJson(preset.tuner);
+
+    auto& nodes = json["graph"]["nodes"] = Json::array();
+    for (const auto& node : preset.graph.nodes())
+    {
+        Json entry;
+        entry["id"] = node.id;
+        entry["type"] = node.type;
+        if (!node.label.empty())
+            entry["label"] = node.label;
+        entry["bypassed"] = node.bypassed;
+        entry.update(stateToJson(node.state));
+        nodes.push_back(std::move(entry));
+    }
+    auto& connections = json["graph"]["connections"] = Json::array();
+    for (const auto& connection : preset.graph.connections())
+        connections.push_back({{"from", connection.from}, {"to", connection.to}});
+
+    json["host_slots"] = preset.hostSlots;
+    // A path can contain bytes that are not UTF-8. Replacing them is better than losing the whole project
+    return json.dump(2, ' ', false, Json::error_handler_t::replace);
+}
+
+Status presetFromJson(const std::string& text, Preset& result)
+{
+    try
+    {
+        const auto json = Json::parse(text);
+        if (json.value("format", std::string()) != kFormat)
+            return Status::failure("This is not a preset of this plugin");
+        if (json.at("version").get<int>() > kVersion)
+            return Status::failure("The preset was saved by a newer version of this plugin");
+
+        Preset preset;
+        preset.name = json.value("name", std::string());
+        if (json.contains("tuner"))
+            preset.tuner = stateFromJson(json.at("tuner"));
+        for (const auto& entry : json.at("graph").at("nodes"))
+        {
+            auto& node = preset.graph.addNode(entry.at("id").get<std::string>(), entry.at("type").get<std::string>(),
+                                              entry.value("label", std::string()));
+            node.bypassed = entry.value("bypassed", false);
+            node.state = stateFromJson(entry);
+        }
+        for (const auto& entry : json.at("graph").at("connections"))
+            preset.graph.connect(entry.at("from").get<std::string>(), entry.at("to").get<std::string>());
+        preset.hostSlots = json.value("host_slots", std::vector<std::string>());
+        result = std::move(preset);
+        return Status::success();
+    }
+    catch (const Json::exception& exception)
+    {
+        return Status::failure(std::string("The preset is damaged: ") + exception.what());
+    }
+}
+
+Status savePresetFile(const std::string& path, const Preset& preset)
+{
+    std::ofstream file(pathFromUtf8(path), std::ios::binary);
+    if (!(file << presetToJson(preset) << '\n') || !file.flush())
+        return Status::failure("Cannot write \"" + path + "\"");
+    return Status::success();
+}
+
+Status loadPresetFile(const std::string& path, Preset& result)
+{
+    std::ifstream file(pathFromUtf8(path), std::ios::binary);
+    if (!file)
+        return Status::failure("Cannot open \"" + path + "\"");
+    std::stringstream text;
+    text << file.rdbuf();
+    return presetFromJson(text.str(), result);
+}
+
+Preset makeDefaultPreset()
+{
+    Preset preset;
+    preset.name = "Default";
+    auto& graph = preset.graph;
+
+    graph.addNode("overdrive", "effect.overdrive").bypassed = true;
+    graph.addNode("distortion", "effect.distortion").bypassed = true;
+    graph.addNode("amp_a", "amp.american_clean", "Amp A");
+    graph.addNode("cab_a", "cab.speaker", "Cabinet A");
+    graph.addNode("path_a", "utility.path", "Path A");
+    graph.addNode("amp_b", "amp.modern_high_gain", "Amp B");
+    graph.addNode("cab_b", "cab.speaker", "Cabinet B").state.parameters["enclosure"] = 3; // 4x12
+    graph.addNode("path_b", "utility.path", "Path B").state.parameters["mute"] = 1;
+    graph.addNode("path_direct", "utility.path", "Direct Path").state.parameters["mute"] = 1;
+    graph.addNode("chorus", "effect.chorus").bypassed = true;
+    graph.addNode("flanger", "effect.flanger").bypassed = true;
+
+    graph.connectChain({AudioGraph::kInput, "overdrive", "distortion"});
+    graph.connectChain({"distortion", "amp_a", "cab_a", "path_a", "chorus"});
+    graph.connectChain({"distortion", "amp_b", "cab_b", "path_b", "chorus"});
+    graph.connectChain({"distortion", "path_direct", "chorus"});
+    graph.connectChain({"chorus", "flanger", AudioGraph::kMainOutput});
+    graph.connect("path_a", AudioGraph::outputId(1));
+    graph.connect("path_b", AudioGraph::outputId(2));
+    graph.connect(AudioGraph::kInput, AudioGraph::outputId(3));
+    return preset;
+}
+
+} // namespace gtr

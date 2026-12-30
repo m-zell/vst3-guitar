@@ -1,0 +1,82 @@
+# Guitar
+
+Modular guitar amp and effects plugin for Windows and macOS, as VST3 and Audio Unit. Written in C++20, under the MIT licence, and built only on permissively licensed libraries.
+
+> **Status: 0.1.0, the core of the platform.** Engine, first modules and tests work. The editor is a plain list of controls, and the sound has been tuned by measurement, not yet by ear.
+
+## What it does
+
+- **Tuner** in front of everything, with mute
+- **Free routing:** effects in any order, two or more amps in parallel, each path with level, pan and phase invert, up to five stereo outputs. Latency differences between paths are compensated.
+- **Effects:** Overdrive, Heavy Distortion, Chorus, Flanger
+- **Amps:** American Clean/Edge, Modern High-Gain
+- **Cabinet & Microphone:** 1x10, 1x12, 2x12 and 4x12 or your own WAV impulse responses, exchanged while playing. Dynamic, condenser and ribbon microphones with position and distance.
+- **Oversampling** 1x, 2x or 4x for everything that distorts
+- **Presets** as readable JSON files with the whole rig
+
+The four stock cabinets are calculated, not recorded. For a realistic sound load an impulse response of a real cabinet.
+
+## Limits of this version
+
+- The routing is changed through [preset files](presets). The editor shows and controls all modules but cannot rewire them yet.
+- The Audio Unit has only the main output. The auxiliary outputs exist in the VST3.
+- The plugins are not signed or notarised by Apple or Microsoft.
+
+## Building
+
+You need CMake 3.22 or later, Git and an internet connection for the first run, in which CMake downloads the pinned dependencies.
+
+**macOS** 13 or later with Xcode:
+
+```sh
+cmake -S . -B build -G Xcode
+cmake --build build --config Release
+```
+
+**Windows** 10 or later with Visual Studio 2022 and the C++ workload:
+
+```sh
+cmake -S . -B build -A x64
+cmake --build build --config Release
+```
+
+`Guitar.vst3` and, on macOS, `Guitar.component` are then in `build/out`. The steps to install them are in [docs/INSTALL_macOS.txt](docs/INSTALL_macOS.txt) and [docs/INSTALL_Windows.txt](docs/INSTALL_Windows.txt).
+
+**Only the DSP core with its tests**, on any system including Linux, takes a minute:
+
+```sh
+cmake -S . -B build -DGUITAR_PLUGIN=OFF
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `GUITAR_PLUGIN` | `ON` | Build the plugin and not only the core |
+| `GUITAR_TESTS` | `ON` | Build the tests |
+| `GUITAR_WARNINGS_AS_ERRORS` | `OFF` | For continuous integration |
+
+`guitar_render` plays a WAV file through the engine without a host:
+
+```sh
+guitar_render --in dry.wav --out wet.wav --preset presets/dual_amp.json --set amp_a/treble=7
+guitar_render --list
+```
+
+## Continuous integration
+
+Every push tests the core on Linux, also with address, undefined behaviour and thread sanitizers. The macOS and Windows plugins are built with *Actions > Build > Run workflow* or for a tag such as `v0.1.0`, which also creates a release.
+
+## Repository
+
+| Folder | Content |
+|---|---|
+| `dsp_core/` | Engine and modules, a static library without any plugin or interface code |
+| `plugin/` | VST3 and Audio Unit wrapper with the editor, based on iPlug2 |
+| `presets/` | Example rigs |
+| `tests/` | Tests of the core and of the finished plugin |
+| `tools/` | `guitar_render` |
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): how it works and why
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to add an amp or effect
+- [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md): dependencies and their licences

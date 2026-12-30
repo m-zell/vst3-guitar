@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0
+
+First version of the platform.
+
+- Engine: module interface and registry, lock-free parameters, graph with parallel paths, latency compensation and five stereo outputs, tuner in front of everything
+- Modules: Overdrive, Heavy Distortion, Chorus, Flanger, American Clean/Edge, Modern High-Gain, Cabinet & Microphone, Path Strip
+- Cabinets: four calculated enclosures, WAV impulse responses that can be exchanged while playing, three microphones with position and distance
+- 1x, 2x and 4x oversampling for all distorting modules
+- Presets as JSON, with the whole graph and the paths of the impulse responses
+- VST3 and Audio Unit with a generic editor
+- `guitar_render` plays files through the engine without a host

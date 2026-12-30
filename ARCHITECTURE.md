@@ -1,0 +1,124 @@
+# Architecture
+
+## Framework and licences
+
+The plugin formats, the window and the drawing come from **iPlug2** (Zlib-style licence) with the **VST 3 SDK 3.8.1**. Steinberg publishes the SDK under the MIT licence [since version 3.8](https://forums.steinberg.net/t/vst-3-8-0-sdk-released/1011988), so VST3 no longer forces a choice between the GPL and a contract.
+
+| Option | Licence | Why (not) |
+|---|---|---|
+| **iPlug2** | Zlib style | VST3 and Audio Unit from one source, CMake support, its own drawing library with file dialogs. The other plugins of this account already use it. |
+| DPF | ISC | Also possible, but it needs a separate solution for the interface. |
+| CLAP with clap-wrapper | MIT | Modern interface, but the way through a wrapper adds a layer for VST3 and Audio Unit, and an editor has to come from elsewhere. |
+| Own wrapper over both SDKs | MIT, Apache 2.0 | Full control for a lot of code that others have already tested in many hosts. |
+| JUCE | AGPL or commercial | Not allowed in this project. |
+
+The choice can be reversed. `plugin/` is the only folder that knows iPlug2, and it uses a single class of the core, `gtr::Engine`.
+
+## Layers
+
+```text
+ Host ── VST3 / Audio Unit
+          │
+ plugin/  Plugin.cpp   host parameters, state, latency, buses
+          Editor.cpp   controls, built from the module descriptions
+          │
+          │  gtr::Engine
+ ─────────┼──────────────────────────────────────────────────────
+ dsp_core/│            C++20 and nlohmann/json, nothing else
+          ├─ Tuner
+          ├─ AudioGraph ──► GraphProcessor ──► IAudioModule ...
+          ├─ HostParameterMap, Preset
+          └─ IRLoader
+```
+
+| Folder in `dsp_core/include/gtr` | Content |
+|---|---|
+| `core/` | Module interface, registry, parameters, lock-free queue and slot |
+| `dsp/` | Building blocks: filters, oversampler, tone stack, tube stage, tuner |
+| `ir/` | WAV reader, loader thread, FFT, partitioned convolver, stock cabinets |
+| `graph/` | Description of the routing and its real-time player |
+| `state/` | Presets and the list of host parameters |
+
+The modules in `dsp_core/src/modules` have no public headers. The rest of the code knows them only as `IAudioModule`.
+
+## Signal flow
+
+```text
+input ─► Tuner ─► Overdrive ─► Distortion ─┬─► Amp A ─► Cabinet A ─► Path A ─┬─► Chorus ─► Flanger ─► output.main
+                  (default rig)            └─► Amp B ─► Cabinet B ─► Path B ─┘
+```
+
+The tuner is part of the engine and not of the graph, so nothing can be placed in front of it. Everything after it is an `AudioGraph`: nodes and connections without loops.
+
+- **Splitting** is a node with several outgoing connections, **summing** a node or output with several incoming ones.
+- **Level, pan, phase invert and mute** of a path are a normal module, `utility.path`.
+- **Outputs** are `output.main` and `output.aux1` to `output.aux4`, all stereo. An amp that is connected to its own output instead of the sum appears separately in the host.
+
+Every signal is stereo and in 32-bit float. A mono input feeds both sides.
+
+## Threads
+
+| Thread | May do | Examples |
+|---|---|---|
+| Audio | Read atomics, compute | `Engine::process()`, `IAudioModule::process()` |
+| Main | Everything except waiting for the audio thread | `setGraph()`, presets, editor, `housekeeping()` |
+| Loader | Read files, resample, prepare the convolver | `IRLoader` |
+
+The audio thread **never allocates, locks, waits or touches files**. `tests/RealtimeGuard` counts allocations and locks during `process()` and fails the tests at the first one.
+
+| Data | Way to the audio thread |
+|---|---|
+| Parameter values | One atomic float each. Modules read it at the start of a block and smooth it. |
+| A new graph | `Engine` builds a complete plan and publishes a pointer in a `RealtimeSlot`. The audio thread fades out for 4 ms, switches and fades in. |
+| An impulse response | The same slot in the cabinet. Old and new convolver are crossfaded for 20 ms. |
+| Replaced objects | Come back through a queue. `housekeeping()` deletes them on the main thread. |
+
+Modules whose id and type stay the same survive a change of the graph, so a delay or a reverb tail is only touched by the short fade.
+
+## Graph player
+
+`GraphProcessor` compiles the description into a list of steps in processing order. All buffers are allocated then. `process()` cuts the block of the host into pieces of at most 64 samples and runs the list, so modules never see large or unexpected blocks.
+
+**Latency:** at every sum the player delays the faster paths, and at the end it aligns all outputs. A bypassed module is replaced by a delay of the same length. This keeps parallel amps in phase, whatever is switched on. The oversampler has the same latency for every factor (27 samples), and the convolver has none. The default rig reports 81 samples.
+
+## Parameters
+
+A module describes each parameter once: id, label, unit, range and scale. Host, editor, presets and `guitar_render` use this description. The address of a parameter is `node/parameter`, for example `amp_a/treble`.
+
+Hosts expect a list of parameters that never changes, while the graph can. `HostParameterMap` therefore offers 160 fixed slots:
+
+- The first 79 belong to the tuner and the **default rig**. They have real names and ranges and never move.
+- The others are called "Slot 80" and so on. Modules that a preset adds take them. Their display text comes from the module behind them.
+- Presets and projects save the assignment. The slot of a removed module stays reserved until no unused slot is left.
+
+Automation takes effect at the start of a host block, not at the exact sample.
+
+## Presets
+
+`Preset` converts the graph, all parameter values, properties such as the path of an impulse response, and the slot assignment to JSON. The state that the host saves with a project is the same text. Unknown parameters are ignored and missing ones get their defaults, so older and newer versions can exchange files. An impulse response that cannot be found is reported in the editor and the rest of the preset still loads.
+
+## Sound modules
+
+| Module | Method |
+|---|---|
+| Overdrive | Clipping beside the clean signal, with gain and filters from the component values of the classic circuit |
+| Heavy Distortion | Two clipping stages with a tight control in front and a three-band equaliser |
+| Chorus, Flanger | Modulated delay lines with interpolation, stereo offset of the oscillator |
+| Amps | Triode stages with grid conduction and moving bias, tone stack calculated from the circuit, power stage with presence |
+| Cabinet | Uniformly partitioned convolution (64 samples) without latency, then the microphone |
+| Microphone | Equaliser for type, position and distance, and a reflection from the floor |
+
+The tone stack is compared with a nodal analysis of its circuit in the tests. The stock cabinets are synthetic. They follow the typical resonances and roll-off of each size and contain no recorded data.
+
+Impulse responses are cut to 0.2 seconds, resampled to the project and normalised to equal energy. Only the left channel of a stereo file is used.
+
+## Registration
+
+`registerBuiltinModules()` lists all modules explicitly. Modules that register themselves through static objects would be shorter, but linkers drop such objects from static libraries without a warning. [CONTRIBUTING.md](CONTRIBUTING.md) shows the steps for a new module.
+
+## Next steps
+
+1. Tune the amps and effects by ear against recordings, and add recorded impulse responses with a clear licence
+2. An editor in which modules are arranged and connected graphically. `Engine::setGraph()` already does the work behind it.
+3. Tempo sync from the host, delay and reverb, a noise gate
+4. Signing and notarisation

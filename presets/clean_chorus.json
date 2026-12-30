@@ -1,0 +1,322 @@
+{
+  "format": "vst3-guitar.preset",
+  "version": 1,
+  "name": "Clean Chorus",
+  "tuner": {
+    "parameters": {
+      "enabled": 0.0,
+      "mute": 1.0,
+      "reference": 440.0
+    }
+  },
+  "graph": {
+    "nodes": [
+      {
+        "id": "overdrive",
+        "type": "effect.overdrive",
+        "bypassed": true,
+        "parameters": {
+          "drive": 4.0,
+          "level": 0.0,
+          "oversampling": 1.0,
+          "tone": 5.0
+        }
+      },
+      {
+        "id": "distortion",
+        "type": "effect.distortion",
+        "bypassed": true,
+        "parameters": {
+          "gain": 6.0,
+          "high": 0.0,
+          "level": -12.0,
+          "low": 0.0,
+          "mid": 0.0,
+          "oversampling": 2.0,
+          "tight": 110.0
+        }
+      },
+      {
+        "id": "amp_a",
+        "type": "amp.american_clean",
+        "label": "Amp A",
+        "bypassed": false,
+        "parameters": {
+          "bass": 4.0,
+          "bright": 1.0,
+          "level": 0.0,
+          "middle": 5.0,
+          "oversampling": 1.0,
+          "presence": 5.0,
+          "treble": 6.0,
+          "volume": 3.5
+        }
+      },
+      {
+        "id": "cab_a",
+        "type": "cab.speaker",
+        "label": "Cabinet A",
+        "bypassed": false,
+        "parameters": {
+          "distance": 4.0,
+          "enclosure": 1.0,
+          "level": 0.0,
+          "mic": 0.0,
+          "mic_on": 1.0,
+          "position": 35.0,
+          "source": 0.0
+        },
+        "properties": {
+          "ir_file": ""
+        }
+      },
+      {
+        "id": "path_a",
+        "type": "utility.path",
+        "label": "Path A",
+        "bypassed": false,
+        "parameters": {
+          "invert": 0.0,
+          "level": 0.0,
+          "mute": 0.0,
+          "pan": 0.0
+        }
+      },
+      {
+        "id": "amp_b",
+        "type": "amp.modern_high_gain",
+        "label": "Amp B",
+        "bypassed": false,
+        "parameters": {
+          "bass": 4.0,
+          "eq_2200": 0.0,
+          "eq_240": 0.0,
+          "eq_6600": 0.0,
+          "eq_750": 0.0,
+          "eq_80": 0.0,
+          "gain": 6.0,
+          "level": 0.0,
+          "master": 4.0,
+          "middle": 5.0,
+          "oversampling": 2.0,
+          "presence": 5.0,
+          "treble": 6.0
+        }
+      },
+      {
+        "id": "cab_b",
+        "type": "cab.speaker",
+        "label": "Cabinet B",
+        "bypassed": false,
+        "parameters": {
+          "distance": 4.0,
+          "enclosure": 3.0,
+          "level": 0.0,
+          "mic": 0.0,
+          "mic_on": 1.0,
+          "position": 35.0,
+          "source": 0.0
+        },
+        "properties": {
+          "ir_file": ""
+        }
+      },
+      {
+        "id": "path_b",
+        "type": "utility.path",
+        "label": "Path B",
+        "bypassed": false,
+        "parameters": {
+          "invert": 0.0,
+          "level": 0.0,
+          "mute": 1.0,
+          "pan": 0.0
+        }
+      },
+      {
+        "id": "path_direct",
+        "type": "utility.path",
+        "label": "Direct Path",
+        "bypassed": false,
+        "parameters": {
+          "invert": 0.0,
+          "level": -9.0,
+          "mute": 0.0,
+          "pan": 0.0
+        }
+      },
+      {
+        "id": "chorus",
+        "type": "effect.chorus",
+        "bypassed": false,
+        "parameters": {
+          "depth": 40.0,
+          "mix": 40.0,
+          "rate": 0.800000011920929
+        }
+      },
+      {
+        "id": "flanger",
+        "type": "effect.flanger",
+        "bypassed": true,
+        "parameters": {
+          "depth": 60.0,
+          "feedback": 50.0,
+          "mix": 50.0,
+          "rate": 0.25
+        }
+      }
+    ],
+    "connections": [
+      {
+        "from": "input",
+        "to": "overdrive"
+      },
+      {
+        "from": "overdrive",
+        "to": "distortion"
+      },
+      {
+        "from": "distortion",
+        "to": "amp_a"
+      },
+      {
+        "from": "amp_a",
+        "to": "cab_a"
+      },
+      {
+        "from": "cab_a",
+        "to": "path_a"
+      },
+      {
+        "from": "path_a",
+        "to": "chorus"
+      },
+      {
+        "from": "distortion",
+        "to": "amp_b"
+      },
+      {
+        "from": "amp_b",
+        "to": "cab_b"
+      },
+      {
+        "from": "cab_b",
+        "to": "path_b"
+      },
+      {
+        "from": "path_b",
+        "to": "chorus"
+      },
+      {
+        "from": "distortion",
+        "to": "path_direct"
+      },
+      {
+        "from": "path_direct",
+        "to": "chorus"
+      },
+      {
+        "from": "chorus",
+        "to": "flanger"
+      },
+      {
+        "from": "flanger",
+        "to": "output.main"
+      },
+      {
+        "from": "path_a",
+        "to": "output.aux1"
+      },
+      {
+        "from": "path_b",
+        "to": "output.aux2"
+      },
+      {
+        "from": "input",
+        "to": "output.aux3"
+      }
+    ]
+  },
+  "host_slots": [
+    "tuner/enabled",
+    "tuner/mute",
+    "tuner/reference",
+    "overdrive/bypass",
+    "overdrive/drive",
+    "overdrive/tone",
+    "overdrive/level",
+    "overdrive/oversampling",
+    "distortion/bypass",
+    "distortion/gain",
+    "distortion/tight",
+    "distortion/low",
+    "distortion/mid",
+    "distortion/high",
+    "distortion/level",
+    "distortion/oversampling",
+    "amp_a/bypass",
+    "amp_a/volume",
+    "amp_a/treble",
+    "amp_a/middle",
+    "amp_a/bass",
+    "amp_a/presence",
+    "amp_a/bright",
+    "amp_a/level",
+    "amp_a/oversampling",
+    "cab_a/bypass",
+    "cab_a/enclosure",
+    "cab_a/source",
+    "cab_a/mic_on",
+    "cab_a/mic",
+    "cab_a/position",
+    "cab_a/distance",
+    "cab_a/level",
+    "path_a/bypass",
+    "path_a/level",
+    "path_a/pan",
+    "path_a/invert",
+    "path_a/mute",
+    "amp_b/bypass",
+    "amp_b/gain",
+    "amp_b/bass",
+    "amp_b/middle",
+    "amp_b/treble",
+    "amp_b/presence",
+    "amp_b/master",
+    "amp_b/eq_80",
+    "amp_b/eq_240",
+    "amp_b/eq_750",
+    "amp_b/eq_2200",
+    "amp_b/eq_6600",
+    "amp_b/level",
+    "amp_b/oversampling",
+    "cab_b/bypass",
+    "cab_b/enclosure",
+    "cab_b/source",
+    "cab_b/mic_on",
+    "cab_b/mic",
+    "cab_b/position",
+    "cab_b/distance",
+    "cab_b/level",
+    "path_b/bypass",
+    "path_b/level",
+    "path_b/pan",
+    "path_b/invert",
+    "path_b/mute",
+    "path_direct/bypass",
+    "path_direct/level",
+    "path_direct/pan",
+    "path_direct/invert",
+    "path_direct/mute",
+    "chorus/bypass",
+    "chorus/rate",
+    "chorus/depth",
+    "chorus/mix",
+    "flanger/bypass",
+    "flanger/rate",
+    "flanger/depth",
+    "flanger/feedback",
+    "flanger/mix"
+  ]
+}
