@@ -1,5 +1,7 @@
 # Guitar
 
+[![Build](https://github.com/m-zell/vst3-guitar/actions/workflows/build.yml/badge.svg)](https://github.com/m-zell/vst3-guitar/actions/workflows/build.yml)
+
 Modular guitar amp and effects plugin for Windows and macOS, as VST3 and Audio Unit. Written in C++20, under the MIT licence, and built only on permissively licensed libraries.
 
 > **Status: 0.1.0, the core of the platform.** Engine, first modules and tests work. The editor is a plain list of controls, and the sound has been tuned by measurement, not yet by ear.
@@ -65,7 +67,7 @@ guitar_render --list
 
 ## Continuous integration
 
-Every push tests the core on Linux, also with address, undefined behaviour and thread sanitizers. The macOS and Windows plugins are built with *Actions > Build > Run workflow* or for a tag such as `v0.1.0`, which also creates a release.
+Every push tests the core on Linux, also with address, undefined behaviour and thread sanitizers. Pushes to `main` and pull requests also build and validate the plugins for macOS and Windows, which can be downloaded from the run under *Actions*. A tag such as `v0.1.0` creates a release.
 
 ## Repository
 

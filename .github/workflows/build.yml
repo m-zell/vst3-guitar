@@ -1,12 +1,13 @@
-# The core is tested on Linux at every push, which is quick and cheap. The plugin is built for macOS and Windows when a
-# version is tagged (then it also creates a release) or when started by hand: in private repositories Mac minutes count
-# tenfold and Windows minutes twice. For a public repository add "pull_request:" to the triggers.
+# Every push to main and every pull request builds and tests everything. Other branches only test the core on Linux.
+# A tag such as v0.1.0 also creates a release. "Run workflow" builds one or both systems by hand.
+# The minutes are free because the repository is public. In a private one Mac minutes count tenfold.
 name: Build
 
 on:
   push:
     branches: ["**"]
     tags: ["v*"]
+  pull_request:
   workflow_dispatch:
     inputs:
       system:
@@ -23,7 +24,7 @@ concurrency:
 
 jobs:
   core:
-    if: github.event_name == 'push'
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -41,7 +42,9 @@ jobs:
         run: ctest --test-dir build --output-on-failure --parallel 4
 
   mac:
-    if: github.event_name == 'workflow_dispatch' && inputs.system != 'windows' || startsWith(github.ref, 'refs/tags/')
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.system != 'windows' || github.event_name == 'pull_request'
+      || github.ref == 'refs/heads/main' && github.event_name == 'push' || startsWith(github.ref, 'refs/tags/')
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -103,7 +106,9 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" Guitar_macOS.zip
 
   windows:
-    if: github.event_name == 'workflow_dispatch' && inputs.system != 'mac' || startsWith(github.ref, 'refs/tags/')
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.system != 'mac' || github.event_name == 'pull_request'
+      || github.ref == 'refs/heads/main' && github.event_name == 'push' || startsWith(github.ref, 'refs/tags/')
     runs-on: windows-2022
     timeout-minutes: 40
     defaults:

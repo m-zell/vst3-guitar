@@ -113,7 +113,7 @@ CMake finds new files in this folder by itself.
 
 ### 4. Test it
 
-Increase the number of modules in the test "the registry creates modules and refuses duplicates" in `tests/CoreTests.cpp`. The tests run every registered module through all of its parameters and check that it stays stable and neither allocates nor locks. Add tests for what is special about yours, such as a frequency response, to `tests/DspTests.cpp`.
+Increase the number of modules in the test "the registry creates modules and refuses duplicates" in `tests/CoreTests.cpp`. The tests run every registered module through all of its parameters and check that it stays stable and neither allocates nor locks. Add tests for what is special about yours, such as a frequency response, to `tests/DspTests.cpp`. If you prefer a new file with its own `TEST_SUITE_BEGIN`, add the name of the suite to `tests/CMakeLists.txt`, otherwise it does not run.
 
 ```sh
 cmake -S . -B build -DGUITAR_PLUGIN=OFF
