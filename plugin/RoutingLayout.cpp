@@ -22,6 +22,13 @@ public:
         return true;
     }
 
+    /** Empty for a free cell. */
+    [[nodiscard]] std::string userAt(int row, int column) const
+    {
+        const auto cell = cells.find({row, column});
+        return cell != cells.end() ? cell->second : std::string();
+    }
+
     void occupy(int row, int firstColumn, int lastColumn, const std::string& user)
     {
         for (int column = firstColumn; column <= lastColumn; ++column)
@@ -92,7 +99,16 @@ RoutingLayout RoutingLayout::of(const AudioGraph& graph, const std::vector<std::
         const auto first = source != nullptr ? column[*source] + 1 : column[id];
         const auto user = source != nullptr ? *source : id;
         auto& place = row[id] = source != nullptr ? row[*source] : 0;
-        while (!grid.isFree(place, column[id], column[id], id) || !grid.isFree(place, first, column[id] - 1, user))
+        // Blocks next to each other look connected, so only a source may be on the left and only a target on the right
+        const auto looksConnected = [&](int candidate)
+        {
+            const auto right = grid.userAt(candidate, column[id] + 1);
+            const auto& next = targets[id];
+            return !grid.isFree(candidate, first - 1, first - 1, user) ||
+                   (!right.empty() && std::find(next.begin(), next.end(), right) == next.end());
+        };
+        while (!grid.isFree(place, column[id], column[id], id) || !grid.isFree(place, first, column[id] - 1, user) ||
+               looksConnected(place))
             ++place;
         grid.occupy(place, first, column[id] - 1, user);
         grid.occupy(place, column[id], column[id], id);
