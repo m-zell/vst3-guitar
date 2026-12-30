@@ -17,6 +17,7 @@ struct Preset
     ModuleState tuner;
     AudioGraph graph;                   ///< Including the parameters and file paths of every module.
     std::vector<std::string> hostSlots; ///< See HostParameterMap.
+    std::string rigTemplate = {};       ///< Id of the RigTemplate it started from, only for the display. May be empty.
 };
 
 std::string presetToJson(const Preset& preset);

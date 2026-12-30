@@ -65,7 +65,7 @@ public:
     // ---- Main thread ----
 
     /** Replaces the graph. Modules whose id and type stay the same continue to play, with the parameters from the new
-        description. If the graph is not valid, nothing changes. */
+        description. If only settings differ, the sound does not even fade. If the graph is not valid, nothing changes. */
     Status setGraph(const AudioGraph& graph);
     /** The current graph including the current state of all modules. */
     [[nodiscard]] AudioGraph graph() const;
