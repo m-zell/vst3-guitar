@@ -1,0 +1,131 @@
+#pragma once
+
+#include "EditorHost.h"
+#include "RoutingLayout.h"
+
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+/**
+    The signal flow as blocks and wires, and everything the mouse can do with it:
+
+    - Click a block to edit it, click its lamp to bypass it (or to mute a path), right-click it for more.
+    - Drag a block onto a "+" to move it there.
+    - Click a "+" to insert a module at this place.
+    - Drag from the dot at the right side of a block to a later block to add a parallel path.
+    - Drag the background or turn the wheel to scroll.
+
+    It shows a copy of the routing. After a change the editor creates a new view.
+*/
+class RoutingView final : public iplug::igraphics::IControl
+{
+public:
+    /** Survives the view, so that a change does not scroll back to the start. */
+    struct Scroll
+    {
+        float x = 0, y = 0;
+    };
+
+    RoutingView(const iplug::igraphics::IRECT& bounds, EditorHost& editorHost, gtr::AudioGraph currentGraph, Scroll& position);
+
+    /** Looks for changes of the values that the blocks show, for example by automation. */
+    void refresh();
+    /** While a menu is open the view must not be deleted. */
+    [[nodiscard]] bool isMenuOpen() const { return menuOpen; }
+    /** The menu for the place of the selected module, for buttons outside of the view. */
+    void openReplaceMenu(const std::string& nodeId, const iplug::igraphics::IRECT& area);
+
+    void Draw(iplug::igraphics::IGraphics& graphics) override;
+    void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
+    void OnMouseDrag(float x, float y, float dX, float dY, const iplug::igraphics::IMouseMod& mod) override;
+    void OnMouseUp(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
+    void OnMouseDblClick(float x, float y, const iplug::igraphics::IMouseMod& mod) override { OnMouseDown(x, y, mod); }
+    void OnMouseOver(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
+    void OnMouseOut() override;
+    void OnMouseWheel(float x, float y, const iplug::igraphics::IMouseMod& mod, float d) override;
+    bool OnKeyDown(float x, float y, const iplug::IKeyPress& key) override;
+    void OnPopupMenuSelection(iplug::igraphics::IPopupMenu* menu, int) override;
+
+private:
+    enum class Part
+    {
+        Background,
+        Block,
+        Lamp,
+        Port, ///< Where a new path starts.
+        Plus
+    };
+
+    struct Hit
+    {
+        Part part = Part::Background;
+        std::string id;  ///< Of a block.
+        size_t wire = 0; ///< For Part::Plus.
+        bool operator==(const Hit&) const = default;
+    };
+
+    using IGraphics = iplug::igraphics::IGraphics;
+    using IRECT = iplug::igraphics::IRECT;
+    using Action = std::function<void()>;
+
+    // ---- Geometry ----
+    struct Point
+    {
+        float x, y;
+    };
+    [[nodiscard]] float blockWidth() const;
+    [[nodiscard]] Point contentSize() const;
+    [[nodiscard]] IRECT blockArea(int column, int row) const;
+    [[nodiscard]] IRECT blockArea(const RoutingLayout::Block& block) const { return blockArea(block.column, block.row); }
+    [[nodiscard]] static bool hasLamp(const std::string& id);
+    [[nodiscard]] static IRECT lampArea(const IRECT& block);
+    [[nodiscard]] static Point portOf(const IRECT& block) { return {block.R, block.MH()}; }
+    [[nodiscard]] Point plusOf(const RoutingLayout::Wire& wire) const;
+    [[nodiscard]] Hit hitAt(float x, float y) const;
+    /** The wire on which a dragged block would land, or -1. */
+    [[nodiscard]] int dropWireAt(float x, float y) const;
+    /** The block at which a new path would end, or an empty string. */
+    [[nodiscard]] std::string pathTargetAt(float x, float y) const;
+    void limitScroll();
+    void showSelected();
+
+    // ---- Content ----
+    [[nodiscard]] const gtr::ModuleInfo* typeOf(const std::string& id) const;
+    [[nodiscard]] bool isPath(const std::string& id) const;
+    [[nodiscard]] std::string titleOf(const std::string& id) const;
+    /** The parameter behind the lamp, and whether the lamp is lit. */
+    [[nodiscard]] std::string lampAddress(const std::string& id) const;
+    [[nodiscard]] bool isActive(const std::string& id) const;
+    [[nodiscard]] std::vector<double> shownValues() const;
+    void arrange();
+
+    void drawWire(IGraphics& graphics, const RoutingLayout::Wire& wire);
+    void drawBlock(IGraphics& graphics, const RoutingLayout::Block& block);
+    void drawPathValues(IGraphics& graphics, const std::string& id, const IRECT& area, const iplug::igraphics::IColor& color);
+
+    // ---- Menus ----
+    void addItem(iplug::igraphics::IPopupMenu& target, const std::string& text, Action action, bool isEnabled = true);
+    void addModuleItems(iplug::igraphics::IPopupMenu& target, const std::function<void(const gtr::ModuleInfo&)>& chosen,
+                        const gtr::ModuleInfo* without = nullptr);
+    void addSubmenu(const std::string& text, const std::function<void(const gtr::ModuleInfo&)>& chosen,
+                    const gtr::ModuleInfo* without = nullptr);
+    void openMenu(const IRECT& area);
+    void openPlusMenu(const RoutingLayout::Wire& wire);
+    void openBlockMenu(const std::string& id, float x, float y);
+
+    EditorHost& host;
+    const gtr::AudioGraph graph;
+    Scroll& scroll;
+    RoutingLayout layout;
+    std::vector<double> lastValues;
+
+    Hit hovered, pressed;
+    bool dragging = false;
+    float startX = 0, startY = 0, mouseX = 0, mouseY = 0;
+
+    iplug::igraphics::IPopupMenu menu;
+    std::vector<Action> actions;
+    bool menuOpen = false;
+};

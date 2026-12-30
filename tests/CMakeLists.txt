@@ -6,6 +6,8 @@ add_executable(guitar_tests
     IrTests.cpp
     GraphTests.cpp
     EngineTests.cpp
+    RoutingTests.cpp
+    ${PROJECT_SOURCE_DIR}/plugin/RoutingLayout.cpp
     RealtimeGuard.cpp)
 target_link_libraries(guitar_tests PRIVATE dsp_core)
 target_include_directories(guitar_tests PRIVATE ${doctest_SOURCE_DIR}/doctest)
@@ -16,7 +18,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 # One entry per file, so that they run in parallel and a failure is easy to locate
-foreach(suite core dsp ir graph engine)
+foreach(suite core dsp ir graph engine routing)
     add_test(NAME guitar_${suite} COMMAND guitar_tests --test-suite=${suite})
 endforeach()
 

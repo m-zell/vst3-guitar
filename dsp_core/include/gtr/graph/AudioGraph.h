@@ -68,6 +68,7 @@ public:
     [[nodiscard]] const std::vector<GraphNode>& nodes() const noexcept { return nodeList; }
     [[nodiscard]] std::vector<GraphNode>& nodes() noexcept { return nodeList; }
     [[nodiscard]] const std::vector<GraphConnection>& connections() const noexcept { return connectionList; }
+    [[nodiscard]] std::vector<GraphConnection>& connections() noexcept { return connectionList; }
 
     /** Checks ids, module types and connections, and that there is no feedback loop. */
     [[nodiscard]] Status validate(const ModuleRegistry& registry) const;

@@ -1,41 +1,28 @@
-// A generic editor: it builds itself from the descriptions of the modules, so new modules appear without any work here.
-// A designed interface can replace this file without touching the rest of the plugin.
+// The editor. RoutingView shows the signal flow, below it are the parameters of the selected module. They are built from
+// the descriptions of the modules, so a new module appears everywhere without any work here.
 #include "Plugin.h"
 
-#include <cmath>
+#include "EditorControls.h"
+#include "RoutingView.h"
+#include "Theme.h"
+#include "gtr/graph/GraphEditing.h"
+
+#include <algorithm>
 
 using namespace iplug;
 using namespace igraphics;
+using gtr::AudioGraph;
+namespace editing = gtr::editing;
 
 namespace
 {
 
-const IColor background(255, 28, 29, 33), panel(255, 40, 42, 48), highlight(255, 226, 142, 60), textColor(255, 225, 225, 220),
-    dimmed(255, 150, 150, 148);
+constexpr float kHeaderHeight = 48, kRoutingHeight = 306, kFooterHeight = 28, kMargin = 12;
+constexpr size_t kMaxUndo = 100;
 
-const IText titleText(22, textColor, "Roboto", EAlign::Near), normalText(14, textColor, "Roboto", EAlign::Near),
-    dimmedText(13, dimmed, "Roboto", EAlign::Near);
-
-IVStyle style()
+std::string fileName(const std::string& path)
 {
-    return DEFAULT_STYLE.WithColor(kBG, COLOR_TRANSPARENT)
-        .WithColor(kFG, IColor(255, 72, 75, 84))
-        .WithColor(kPR, highlight)
-        .WithColor(kFR, IColor(255, 95, 98, 108))
-        .WithColor(kHL, IColor(60, 255, 255, 255))
-        .WithColor(kX1, highlight)
-        .WithDrawShadows(false)
-        .WithEmboss(false)
-        .WithRoundness(0.15f)
-        .WithLabelText(IText(13, textColor, "Roboto", EAlign::Center))
-        .WithValueText(IText(13, dimmed, "Roboto", EAlign::Center));
-}
-
-IVStyle buttonStyle(bool selected)
-{
-    return style()
-        .WithColor(kFG, selected ? IColor(255, 120, 82, 44) : IColor(255, 52, 54, 61))
-        .WithLabelText(IText(14, textColor, "Roboto", EAlign::Center));
+    return path.substr(path.find_last_of("/\\") + 1);
 }
 
 } // namespace
@@ -44,122 +31,242 @@ void GuitarPlugin::layOut(IGraphics* graphics)
 {
     graphics->LoadFont("Roboto", ROBOTO_FN);
     graphics->EnableMouseOver(true);
-    graphics->AttachPanelBackground(background);
+    graphics->AttachPanelBackground(theme::window);
+    textReceiver = new TextReceiver();
+    graphics->AttachControl(textReceiver);
 
     const auto bounds = graphics->GetBounds();
-    const auto top = bounds.GetFromTop(48).GetPadded(-10);
-    graphics->AttachControl(new ITextControl(top.GetFromLeft(120), PLUG_NAME, titleText));
-    tunerText = new ITextControl(top.GetFromLeft(560).GetReducedFromLeft(130), "", normalText);
-    graphics->AttachControl(tunerText);
-    graphics->AttachControl(new IVButtonControl(
-        top.GetFromRight(240).GetFromLeft(115),
-        [this](IControl* caller)
-        {
-            SplashClickActionFunc(caller);
-            askForPresetToLoad();
-        },
-        "Load Preset", buttonStyle(false)));
-    graphics->AttachControl(new IVButtonControl(
-        top.GetFromRight(115),
-        [this](IControl* caller)
-        {
-            SplashClickActionFunc(caller);
-            askForPresetToSave();
-        },
-        "Save Preset", buttonStyle(false)));
+    layOutHeader(graphics, bounds.GetFromTop(kHeaderHeight).GetPadded(-kMargin, -10, -kMargin, -10));
 
-    // One button per module, the tuner first because it always comes first
-    std::vector<std::pair<std::string, std::string>> modules{{gtr::Engine::kTunerId, "Tuner"}};
-    const auto graph = engine.graph();
-    for (const auto& node : graph.nodes())
-    {
-        const auto* info = engine.moduleRegistry().find(node.type);
-        modules.emplace_back(node.id, node.label.empty() && info != nullptr ? info->name : node.label);
-    }
-    const auto list = bounds.GetReducedFromTop(48).GetReducedFromBottom(30).GetFromLeft(200).GetPadded(-10);
-    const auto height = std::min(38.0f, list.H() / float(modules.size()));
-    for (size_t i = 0; i < modules.size(); ++i)
-    {
-        const auto& [id, name] = modules[i];
-        const auto select = [this, nodeId = id](IControl*)
-        {
-            selectedNode = nodeId;
-            layoutOutdated = true;
-        };
-        const auto area = list.GetFromTop(height).GetVShifted(height * float(i)).GetVPadded(-2);
-        graphics->AttachControl(new IVButtonControl(area, select, name.c_str(), buttonStyle(id == selectedNode)));
-    }
+    routingView =
+        new RoutingView(bounds.GetReducedFromTop(kHeaderHeight).GetFromTop(kRoutingHeight), *this, engine.graph(), routingScroll);
+    graphics->AttachControl(routingView);
 
-    const auto main = bounds.GetReducedFromTop(48).GetReducedFromBottom(30).GetReducedFromLeft(200).GetPadded(-10);
-    graphics->AttachControl(new IPanelControl(main, panel));
-    layOutNode(graphics, main.GetPadded(-16));
+    const auto module = bounds.GetReducedFromTop(kHeaderHeight + kRoutingHeight)
+                            .GetReducedFromBottom(kFooterHeight)
+                            .GetPadded(-kMargin, -kMargin, -kMargin, 0);
+    graphics->AttachControl(new IPanelControl(module, theme::panel));
+    layOutModule(graphics, module.GetPadded(-kMargin));
 
-    statusText = new ITextControl(bounds.GetFromBottom(30).GetHPadded(-12), "", dimmedText);
+    const auto footer = bounds.GetFromBottom(kFooterHeight).GetHPadded(-kMargin - 4);
+    statusText = new ITextControl(footer.GetReducedFromRight(180), "", theme::font(14, theme::dimmed, EAlign::Near));
+    latencyText =
+        new ITextControl(footer.GetFromRight(170).GetReducedFromRight(14), "", theme::font(14, theme::dimmed, EAlign::Far));
     graphics->AttachControl(statusText);
+    graphics->AttachControl(latencyText);
+
+    graphics->AttachCornerResizer(EUIResizerMode::Scale, false, theme::outline, theme::accent, theme::accent, 14);
+    graphics->AttachPopupMenuControl(theme::font(15, theme::text, EAlign::Near));
+    auto* popup = graphics->GetPopupMenuControl();
+    popup->SetPanelColor(theme::raised);
+    popup->SetPanelBorderColor(theme::outline);
+    popup->SetCellBackgroundColor(theme::accent);
+    popup->SetItemColor(theme::text);
+    popup->SetItemMouseoverColor(theme::window);
+    popup->SetDisabledItemColor(theme::faint);
+    popup->SetSeparatorColor(theme::outline);
     updateTexts();
 }
 
-void GuitarPlugin::layOutNode(IGraphics* graphics, const IRECT& area)
+void GuitarPlugin::layOutHeader(IGraphics* graphics, const IRECT& area)
 {
-    std::vector<const gtr::ParameterEntry*> parameters;
-    for (const auto& entry : engine.parameters())
-        if (entry.nodeId == selectedNode && entry.slot >= 0)
-            parameters.push_back(&entry);
+    graphics->AttachControl(new ITextControl(area.GetFromLeft(120), PLUG_NAME, theme::font(24, theme::text, EAlign::Near)));
+    headerTuner = new TunerDisplay(area.GetCentredInside(330, area.H()));
+    graphics->AttachControl(headerTuner);
 
-    // Where the signal comes from and where it goes
-    const auto graph = engine.graph();
-    std::string route = "Always first, in front of all paths";
-    if (selectedNode != gtr::Engine::kTunerId)
+    auto rest = area;
+    const auto addButton = [&](float width, const char* label, std::function<void()> action, bool enabled = true)
     {
-        std::string from, to;
-        for (const auto& connection : graph.connections())
-        {
-            if (connection.to == selectedNode)
-                from += (from.empty() ? "" : ", ") + connection.from;
-            if (connection.from == selectedNode)
-                to += (to.empty() ? "" : ", ") + connection.to;
-        }
-        route = "From " + (from.empty() ? "nowhere" : from) + "  |  to " + (to.empty() ? "nowhere" : to);
-    }
-    graphics->AttachControl(new ITextControl(area.GetFromTop(20), route.c_str(), dimmedText));
+        graphics->AttachControl(new TextButton(rest.GetFromRight(width), label, std::move(action), false, enabled));
+        rest = rest.GetReducedFromRight(width + 6);
+    };
+    addButton(100, "Save Preset", [this] { askForPresetToSave(); });
+    addButton(100, "Load Preset", [this] { askForPresetToLoad(); });
+    rest = rest.GetReducedFromRight(10);
+    addButton(56, "Redo", [this] { stepThroughHistory(redoSteps, undoSteps); }, !redoSteps.empty());
+    addButton(56, "Undo", [this] { stepThroughHistory(undoSteps, redoSteps); }, !undoSteps.empty());
+}
 
-    auto controls = area.GetReducedFromTop(28);
+void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
+{
+    const auto graph = engine.graph();
+    const auto* node = graph.find(selectedNode);
+    const auto* type = node != nullptr ? registry().find(node->type) : nullptr;
+    const auto isTuner = selectedNode == gtr::Engine::kTunerId;
+
+    // ---- Name and actions ----
+    auto header = area.GetFromTop(26);
+    if (node != nullptr)
+    {
+        const auto addButton = [&](float width, const char* label, std::function<void()> action, bool lit = false)
+        {
+            graphics->AttachControl(new TextButton(header.GetFromRight(width), label, std::move(action), lit));
+            header = header.GetReducedFromRight(width + 6);
+        };
+        const auto id = selectedNode;
+        addButton(74, "Remove", [this, id]
+                  { changeRouting([id](AudioGraph& changed) { return editing::remove(changed, id) ? id : std::string(); }); });
+        addButton(104, editing::isInParallelPath(graph, id) ? "Duplicate Path" : "Duplicate", [this, id]
+                  { changeRouting([id](AudioGraph& changed) { return editing::duplicatePath(changed, registry(), id); }); });
+        addButton(124, "Add Parallel Path", [this, id]
+                  { changeRouting([id](AudioGraph& changed) { return editing::addPathBeside(changed, registry(), id); }); });
+        const auto replaceArea = header.GetFromRight(80);
+        addButton(80, "Replace...", [this, id, replaceArea] { routingView->openReplaceMenu(id, replaceArea); });
+    }
+#ifndef AU_API // which has no auxiliary outputs
+    {
+        const auto source = isTuner ? std::string(AudioGraph::kInput) : selectedNode;
+        header = header.GetReducedFromRight(14);
+        for (int bus = gtr::kNumOutputBuses - 1; bus >= 1; --bus)
+        {
+            const auto isSending = std::any_of(graph.connections().begin(), graph.connections().end(), [&](const auto& c)
+                                               { return c.from == source && c.to == AudioGraph::outputId(bus); });
+            const auto toggleSend = [this, source, bus]
+            {
+                changeRouting(
+                    [&](AudioGraph& changed)
+                    {
+                        editing::toggleSend(changed, source, bus);
+                        return selectedNode;
+                    });
+            };
+            graphics->AttachControl(new TextButton(header.GetFromRight(46), "Aux " + std::to_string(bus), toggleSend, isSending));
+            header = header.GetReducedFromRight(50);
+        }
+        graphics->AttachControl(
+            new ITextControl(header.GetFromRight(60), "Send to", theme::font(14, theme::dimmed, EAlign::Center)));
+        header = header.GetReducedFromRight(66);
+    }
+#endif
+
+    const auto typeName = isTuner ? std::string("Tuner") : type != nullptr ? type->name : std::string();
+    const auto title = node != nullptr && !node->label.empty() ? node->label : typeName;
+    const auto titleFont = theme::font(22, theme::text, EAlign::Near);
+    IRECT measured;
+    const auto titleWidth = std::min(header.W(), graphics->MeasureText(titleFont, title.c_str(), measured) + 6);
+    const auto titleArea = header.GetFromLeft(titleWidth);
+    graphics->AttachControl(new ITextControl(titleArea, title.c_str(), titleFont));
+    header = header.GetReducedFromLeft(titleWidth + 6);
+    if (node != nullptr && header.W() > 62)
+    {
+        graphics->AttachControl(new TextButton(header.GetFromLeft(62).GetVPadded(-2), "Rename",
+                                               [this, title, titleArea, id = selectedNode]
+                                               { askForLabel(titleArea.GetFromLeft(200), id, title); }));
+        header = header.GetReducedFromLeft(72);
+    }
+    const auto subtitle = isTuner ? std::string("always first") : title != typeName ? typeName : std::string();
+    const auto subtitleFont = theme::font(14, theme::dimmed, EAlign::Near);
+    if (header.W() > 40 && !subtitle.empty())
+        graphics->AttachControl(
+            new ITextControl(header, fitText(*graphics, subtitleFont, subtitle, header.W()).c_str(), subtitleFont));
+
+    // ---- Files ----
+    auto controls = area.GetReducedFromTop(38);
     if (auto* module = engine.module(selectedNode))
         for (const auto& property : module->properties())
         {
-            const auto row = controls.GetFromTop(34);
-            controls = controls.GetReducedFromTop(42);
-            const auto value = module->property(property.id);
-            if (property.kind == gtr::PropertyInfo::Kind::File)
-                graphics->AttachControl(new IVButtonControl(
-                    row.GetFromLeft(190),
-                    [this, id = selectedNode, property](IControl* caller)
-                    {
-                        SplashClickActionFunc(caller);
-                        askForImpulseResponse(id, property);
-                    },
-                    ("Load " + property.name).c_str(), buttonStyle(false)));
-            graphics->AttachControl(
-                new ITextControl(row.GetReducedFromLeft(205), value.empty() ? "No file" : value.c_str(), dimmedText));
+            if (property.kind != gtr::PropertyInfo::Kind::File)
+                continue;
+            const auto row = controls.GetFromTop(26);
+            controls = controls.GetReducedFromTop(38);
+            const auto file = fileName(module->property(property.id));
+            graphics->AttachControl(new TextButton(row.GetFromLeft(170), "Load " + property.name + "...",
+                                                   [this, id = selectedNode, property] { askForFile(id, property); }));
+            graphics->AttachControl(new ITextControl(row.GetReducedFromLeft(182), file.empty() ? "No file" : file.c_str(),
+                                                     theme::font(14, file.empty() ? theme::faint : theme::text, EAlign::Near)));
         }
 
-    constexpr int columns = 6;
-    const auto rows = std::max(1, int(parameters.size() + columns - 1) / columns);
+    // ---- Parameters ----
+    std::vector<const gtr::ParameterEntry*> parameters;
+    for (const auto& entry : engine.parameters())
+        if (entry.nodeId == selectedNode)
+            parameters.push_back(&entry);
+    if (parameters.empty())
+    {
+        graphics->AttachControl(
+            new ITextControl(controls, "Click a block to edit it, or a + to add a module", theme::font(15, theme::dimmed)));
+        return;
+    }
+
+    // One row of large controls or two rows of smaller ones
+    const auto count = int(parameters.size());
+    constexpr float largeWidth = 112, largeHeight = 146, smallWidth = 98, smallHeight = 118;
+    const auto isLarge = float(count) * largeWidth <= controls.W();
+    const auto rows = float(count) * smallWidth <= controls.W() ? 1 : 2;
+    const auto columns = rows == 1 ? count : (count + 1) / 2;
+    const auto width = std::min(isLarge ? largeWidth : smallWidth, controls.W() / float(columns));
+    const auto height = std::min(isLarge ? largeHeight : smallHeight, controls.H() / float(rows));
+    controls = controls.GetReducedFromTop((controls.H() - height * float(rows)) * 0.4f);
     for (size_t i = 0; i < parameters.size(); ++i)
     {
-        const auto& info = parameters[i]->parameter->info();
-        const auto cell = controls.GetGridCell(int(i), std::max(rows, 3), columns).GetPadded(-6);
-        if (info.kind == gtr::ParameterKind::Continuous || info.kind == gtr::ParameterKind::Integer)
-            graphics->AttachControl(new IVKnobControl(cell, parameters[i]->slot, info.name.c_str(), style(), true));
-        else
-            graphics->AttachControl(
-                new IVSlideSwitchControl(cell.GetMidVPadded(32), parameters[i]->slot, info.name.c_str(), style(), true));
+        const auto cell = IRECT::MakeXYWH(controls.L + width * float(int(i) % columns),
+                                          controls.T + height * float(int(i) / columns), width, height)
+                              .GetPadded(-4);
+        layOutParameter(graphics, cell, *parameters[i]);
     }
+    if (isTuner)
+    {
+        largeTuner = new TunerDisplay(controls.GetReducedFromLeft(width * float(parameters.size()) + 30).GetFromTop(height));
+        graphics->AttachControl(largeTuner);
+    }
+}
+
+void GuitarPlugin::layOutParameter(IGraphics* graphics, const IRECT& area, const gtr::ParameterEntry& entry)
+{
+    ParameterBinding binding;
+    binding.info = entry.parameter->info();
+    binding.slot = entry.slot;
+    binding.normalized = entry.parameter->normalized();
+    binding.defaultNormalized = entry.slot >= 0 && entry.slot < engine.numPinnedSlots()
+                                    ? GetParam(entry.slot)->GetDefault(true) // as in the default rig
+                                    : binding.info.toNormalized(binding.info.defaultValue);
+    binding.set = [this, address = entry.address](double normalized)
+    {
+        if (auto* parameter = engine.findParameter(address))
+            parameter->setNormalized(normalized);
+    };
+
+    switch (binding.info.kind)
+    {
+        case gtr::ParameterKind::Toggle: graphics->AttachControl(new Switch(area, std::move(binding))); break;
+        case gtr::ParameterKind::Choice: graphics->AttachControl(new ChoiceList(area, std::move(binding))); break;
+        case gtr::ParameterKind::Continuous:
+        case gtr::ParameterKind::Integer: graphics->AttachControl(new Knob(area, std::move(binding), *this)); break;
+    }
+}
+
+void GuitarPlugin::forgetControls()
+{
+    statusText = latencyText = nullptr;
+    headerTuner = largeTuner = nullptr;
+    routingView = nullptr;
+    textReceiver = nullptr;
 }
 
 void GuitarPlugin::OnUIClose()
 {
-    tunerText = statusText = nullptr; // the window has deleted them
+    forgetControls(); // the window has deleted them
+}
+
+void GuitarPlugin::updateEditor()
+{
+    auto* graphics = GetUI();
+    if (graphics == nullptr || routingView == nullptr)
+        return;
+    // Controls must not be deleted while they handle the mouse, a menu or a text field
+    const auto isBusy =
+        graphics->ControlIsCaptured() || graphics->GetControlInTextEntry() != nullptr || routingView->isMenuOpen();
+    if (layoutOutdated && !isBusy)
+    {
+        layoutOutdated = false;
+        forgetControls();
+        graphics->RemoveAllControls();
+        layOut(graphics);
+        SendCurrentParamValuesFromDelegate();
+        graphics->SetAllControlsDirty();
+    }
+    routingView->refresh();
+    updateTexts();
 }
 
 void GuitarPlugin::updateTexts()
@@ -173,25 +280,147 @@ void GuitarPlugin::updateTexts()
         }
     };
 
-    const auto* tunerOn = engine.findParameter("tuner/enabled");
+    const auto tunerIsOn = valueOf("tuner/enabled") >= 0.5;
     const auto reading = engine.tunerReading();
-    char text[64] = "Tuner off";
-    if (tunerOn != nullptr && tunerOn->value() > 0.5f)
-    {
-        if (reading.valid())
-            std::snprintf(text, sizeof text, "Tuner  %s  %+.0f cents  (%.1f Hz)", reading.noteName().c_str(),
-                          double(reading.cents), double(reading.frequency));
-        else
-            std::snprintf(text, sizeof text, "Tuner  -");
-    }
-    show(tunerText, text);
+    for (auto* display : {headerTuner, largeTuner})
+        if (display != nullptr)
+            display->show(tunerIsOn, reading);
 
     // What the selected module reports is newer than the last message
     const auto* module = engine.module(selectedNode);
     const auto status = module != nullptr ? module->status() : std::string();
     show(statusText, !status.empty()    ? status
                      : !message.empty() ? message
-                                        : "Latency: " + std::to_string(engine.latencySamples()) + " samples");
+                                        : "Click + to insert a module.  Drag a block to move it.  Drag the dot on its right "
+                                          "side to a later block for a parallel path.  Right-click for more.");
+    show(latencyText, "Latency " + std::to_string(engine.latencySamples()) + " samples");
+}
+
+// ================= EditorHost =================
+
+double GuitarPlugin::valueOf(const std::string& address) const
+{
+    const auto* parameter = engine.findParameter(address);
+    return parameter != nullptr ? double(parameter->value()) : 0.0;
+}
+
+void GuitarPlugin::toggle(const std::string& address)
+{
+    for (const auto& entry : engine.parameters())
+        if (entry.address == address)
+        {
+            const auto value = entry.parameter->normalized() >= 0.5 ? 0.0 : 1.0;
+            if (entry.slot >= 0)
+                setFromEditor(entry.slot, value);
+            else
+            {
+                entry.parameter->setNormalized(value);
+                layoutOutdated = true; // the switch below the routing has no other way to find out
+            }
+            return;
+        }
+}
+
+void GuitarPlugin::setFromEditor(int slot, double normalized)
+{
+    BeginInformHostOfParamChangeFromUI(slot);
+    SendParameterValueFromUI(slot, normalized);
+    EndInformHostOfParamChangeFromUI(slot);
+    SendParameterValueFromDelegate(slot, normalized, true);
+}
+
+void GuitarPlugin::select(const std::string& nodeId)
+{
+    if (nodeId == selectedNode)
+        return;
+    selectedNode = nodeId;
+    message.clear();
+    layoutOutdated = true;
+}
+
+void GuitarPlugin::askForText(const IRECT& area, const std::string& text, std::function<void(const std::string&)> done)
+{
+    if (textReceiver != nullptr)
+        textReceiver->ask(area, text, std::move(done));
+}
+
+void GuitarPlugin::askForLabel(const IRECT& area, const std::string& nodeId, const std::string& current)
+{
+    askForText(area, current,
+               [this, nodeId, current](const std::string& label)
+               {
+                   if (label != current) // an empty one brings back the name of the module
+                       changeRouting(
+                           [&](AudioGraph& changed)
+                           {
+                               changed.find(nodeId)->label = label;
+                               return nodeId;
+                           });
+               });
+}
+
+// ================= Routing =================
+
+void GuitarPlugin::changeRouting(const std::function<std::string(AudioGraph&)>& change)
+{
+    const auto before = engine.graph();
+    auto after = before;
+    const auto toSelect = change(after);
+    if (toSelect.empty() || !applyRouting(after))
+        return;
+    undoSteps.push_back(before);
+    if (undoSteps.size() > kMaxUndo)
+        undoSteps.erase(undoSteps.begin());
+    redoSteps.clear();
+
+    if (after.find(toSelect) != nullptr || toSelect == gtr::Engine::kTunerId)
+        selectedNode = toSelect;
+    else
+        for (const auto& connection : before.connections()) // it was removed, so go to what was in front of it
+            if (connection.to == toSelect)
+                selectedNode = connection.from;
+    selectSomethingThatExists();
+}
+
+void GuitarPlugin::stepThroughHistory(std::vector<AudioGraph>& from, std::vector<AudioGraph>& to)
+{
+    if (from.empty())
+        return;
+    const auto now = engine.graph();
+    auto target = from.back();
+    // Only the routing goes back. Settings that were changed since then stay
+    for (auto& node : target.nodes())
+        if (const auto* current = now.find(node.id); current != nullptr && current->type == node.type)
+        {
+            node.state = current->state;
+            node.bypassed = current->bypassed;
+        }
+    if (!applyRouting(target))
+        return;
+    from.pop_back();
+    to.push_back(now);
+    selectSomethingThatExists();
+}
+
+bool GuitarPlugin::applyRouting(const AudioGraph& graph)
+{
+    const auto status = engine.setGraph(graph);
+    message = status.error;
+    layoutOutdated = true;
+    if (!status)
+        return false;
+    synchronizeHost();
+    DirtyParametersFromUI(); // the project has changed
+    const auto& entries = engine.parameters();
+    if (std::any_of(entries.begin(), entries.end(), [](const auto& entry) { return entry.slot < 0; }))
+        message = "All " + std::to_string(NParams()) + " host parameters are in use. Some controls cannot be automated.";
+    return true;
+}
+
+void GuitarPlugin::selectSomethingThatExists()
+{
+    if (engine.module(selectedNode) == nullptr)
+        selectedNode = gtr::Engine::kTunerId;
 }
 
 // ================= Files =================
@@ -227,7 +456,7 @@ void GuitarPlugin::askForPresetToSave()
                            });
 }
 
-void GuitarPlugin::askForImpulseResponse(const std::string& nodeId, const gtr::PropertyInfo& property)
+void GuitarPlugin::askForFile(const std::string& nodeId, const gtr::PropertyInfo& property)
 {
     WDL_String name, folder;
     GetUI()->PromptForFile(name, folder, EFileAction::Open, property.fileExtensions.c_str(),
@@ -243,10 +472,6 @@ void GuitarPlugin::askForImpulseResponse(const std::string& nodeId, const gtr::P
                                // Play what was just loaded
                                for (const auto& entry : engine.parameters())
                                    if (entry.address == nodeId + "/source" && entry.slot >= 0)
-                                   {
-                                       BeginInformHostOfParamChangeFromUI(entry.slot);
-                                       SendParameterValueFromUI(entry.slot, 1.0);
-                                       EndInformHostOfParamChangeFromUI(entry.slot);
-                                   }
+                                       setFromEditor(entry.slot, 1.0);
                            });
 }

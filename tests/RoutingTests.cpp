@@ -1,0 +1,284 @@
+#include "../plugin/RoutingLayout.h"
+#include "TestHelpers.h"
+#include "doctest.h"
+#include "gtr/Engine.h"
+#include "gtr/graph/GraphEditing.h"
+
+#include <algorithm>
+#include <map>
+#include <random>
+#include <set>
+
+using namespace gtr;
+using namespace test;
+
+TEST_SUITE_BEGIN("routing");
+
+namespace
+{
+
+const ModuleInfo& type(const char* id)
+{
+    const auto* info = builtinRegistry().find(id);
+    REQUIRE(info != nullptr);
+    return *info;
+}
+
+/** All connections as "a>b c>d", in their order. */
+std::string wiresOf(const AudioGraph& graph)
+{
+    std::string result;
+    for (const auto& connection : graph.connections())
+        result += (result.empty() ? "" : " ") + connection.from + ">" + connection.to;
+    return result;
+}
+
+AudioGraph chain(const std::vector<std::pair<std::string, std::string>>& modules)
+{
+    AudioGraph graph;
+    std::vector<std::string> ids{AudioGraph::kInput};
+    for (const auto& [id, typeId] : modules)
+    {
+        graph.addNode(id, typeId);
+        ids.push_back(id);
+    }
+    ids.emplace_back(AudioGraph::kMainOutput);
+    graph.connectChain(ids);
+    return graph;
+}
+
+/** No two blocks in the same cell, everything flows to the right, no wire runs through a block. */
+void checkLayout(const AudioGraph& graph)
+{
+    const auto layout = RoutingLayout::of(graph);
+    CAPTURE(wiresOf(graph));
+    CHECK(layout.blocks.size() == graph.nodes().size() + 2);
+    std::set<std::pair<int, int>> cells;
+    for (const auto& block : layout.blocks)
+    {
+        CHECK(cells.insert({block.row, block.column}).second);
+        CHECK(block.row < layout.rows);
+        CHECK(block.column < layout.columns);
+    }
+    std::map<std::pair<int, int>, std::string> users;
+    for (const auto& wire : layout.wires)
+    {
+        CHECK(wire.fromColumn < wire.toColumn);
+        for (int column = wire.fromColumn + 1; column < wire.toColumn; ++column)
+        {
+            CHECK_FALSE(cells.contains({wire.lane, column}));
+            const auto [user, isNew] = users.insert({{wire.lane, column}, wire.connection.from});
+            CHECK((isNew || user->second == wire.connection.from));
+        }
+    }
+}
+
+} // namespace
+
+TEST_CASE("a module can be inserted at every kind of place")
+{
+    auto graph = chain({{"amp", "amp.american_clean"}});
+    CHECK(editing::insertInto(graph, {"input", "amp"}, type("effect.overdrive")) == "overdrive");
+    CHECK(wiresOf(graph) == "input>overdrive amp>output.main overdrive>amp");
+    CHECK(editing::insertInto(graph, {"input", "amp"}, type("effect.overdrive")).empty()); // no longer connected
+
+    graph = makeDefaultPreset().graph;
+    CHECK(editing::insertBefore(graph, "chorus", type("effect.overdrive")) == "overdrive_2");
+    CHECK(graph.find("overdrive_2")->label == "Overdrive 2");
+    CHECK(wiresOf(graph).find("path_a>overdrive_2 ") != std::string::npos);
+    CHECK(wiresOf(graph).find("path_b>overdrive_2 ") != std::string::npos);
+    CHECK(wiresOf(graph).find("overdrive_2>chorus") != std::string::npos);
+
+    // Everything behind the input, but not its send
+    CHECK(editing::insertAfter(graph, "input", type("effect.chorus")) == "chorus_2");
+    CHECK(wiresOf(graph).find("chorus_2>overdrive ") != std::string::npos);
+    CHECK(wiresOf(graph).find("input>output.aux3") != std::string::npos);
+    CHECK(graph.validate(builtinRegistry()));
+}
+
+TEST_CASE("modules of the default rig get their host parameters back")
+{
+    auto graph = makeDefaultPreset().graph;
+    CHECK(editing::remove(graph, "cab_a"));
+    CHECK(editing::insertInto(graph, {"amp_a", "path_a"}, type("cab.speaker")) == "cab_a");
+    CHECK(graph.find("cab_a")->label == "Cabinet A");
+
+    // The id of one type is never given to another one
+    CHECK(editing::remove(graph, "amp_a"));
+    CHECK(editing::insertInto(graph, {"distortion", "cab_a"}, type("amp.modern_high_gain")) == "modern_high_gain");
+}
+
+TEST_CASE("removing a module closes the gap")
+{
+    auto graph = makeDefaultPreset().graph;
+    CHECK(editing::remove(graph, "distortion")); // the split moves to the overdrive
+    for (const auto* target : {"amp_a", "amp_b", "path_direct"})
+        CHECK(wiresOf(graph).find(std::string("overdrive>") + target) != std::string::npos);
+
+    // The last module of a parallel path takes the path along, otherwise the plain input would become audible
+    CHECK(editing::remove(graph, "path_direct"));
+    CHECK(wiresOf(graph).find("overdrive>chorus") == std::string::npos);
+
+    CHECK(editing::remove(graph, "path_a")); // with a send
+    CHECK(wiresOf(graph).find("cab_a>chorus") != std::string::npos);
+    CHECK(wiresOf(graph).find("cab_a>output.aux1") != std::string::npos);
+    CHECK_FALSE(editing::remove(graph, "path_a"));
+
+    // Down to nothing
+    while (!graph.nodes().empty())
+        CHECK(editing::remove(graph, std::string(graph.nodes().front().id)));
+    CHECK(wiresOf(graph) == "input>output.aux1 input>output.main input>output.aux2 input>output.aux3");
+}
+
+TEST_CASE("a module moves together with its send")
+{
+    auto graph = chain({{"a", "effect.chorus"}, {"b", "effect.flanger"}, {"c", "effect.overdrive"}});
+    editing::toggleSend(graph, "a", 2);
+    CHECK(editing::moveInto(graph, "a", {"c", "output.main"}));
+    CHECK(wiresOf(graph) == "input>b b>c c>a a>output.aux2 a>output.main");
+    CHECK_FALSE(editing::moveInto(graph, "a", {"c", "a"})); // is already there
+    editing::toggleSend(graph, "a", 2);
+    CHECK(wiresOf(graph) == "input>b b>c c>a a>output.main");
+}
+
+TEST_CASE("replacing keeps the place, the bypass and a personal label")
+{
+    auto graph = makeDefaultPreset().graph;
+    graph.find("amp_a")->bypassed = true;
+    const auto id = editing::replace(graph, builtinRegistry(), "amp_a", type("amp.modern_high_gain"));
+    CHECK(id == "modern_high_gain");
+    CHECK(graph.find(id)->label == "Amp A");
+    CHECK(graph.find(id)->bypassed);
+    CHECK(graph.find("amp_a") == nullptr);
+    CHECK(wiresOf(graph).find("distortion>modern_high_gain modern_high_gain>cab_a") != std::string::npos);
+
+    graph = chain({{"chorus_2", "effect.chorus"}});
+    graph.find("chorus_2")->label = "Chorus 2";
+    CHECK(editing::replace(graph, builtinRegistry(), "chorus_2", type("effect.flanger")) == "flanger");
+    CHECK(graph.find("flanger")->label.empty());
+}
+
+TEST_CASE("parallel paths can be added, copied and removed")
+{
+    auto graph = chain({{"drive", "effect.overdrive"}, {"amp", "amp.american_clean"}, {"cab", "cab.speaker"}});
+    CHECK_FALSE(editing::isInParallelPath(graph, "amp"));
+    CHECK(editing::addPath(graph, builtinRegistry(), "cab", "drive").empty()); // would be a loop
+    CHECK(editing::addPath(graph, builtinRegistry(), "drive", "drive").empty());
+
+    CHECK(editing::addPath(graph, builtinRegistry(), "drive", "output.main") == "path_a");
+    CHECK(editing::pathOf(graph, "cab") == std::vector<std::string>{"amp", "cab"});
+    CHECK(editing::pathOf(graph, "drive") == std::vector<std::string>{"drive"});
+    CHECK(editing::isInParallelPath(graph, "amp"));
+    CHECK_FALSE(editing::isInParallelPath(graph, "drive"));
+
+    graph.find("cab")->state.parameters["enclosure"] = 3;
+    const auto copy = editing::duplicatePath(graph, builtinRegistry(), "cab");
+    const auto path = editing::pathOf(graph, copy);
+    REQUIRE(path.size() == 3); // with a path strip, because the original has none
+    CHECK(graph.find(path[1])->state.parameters.at("enclosure") == 3);
+    CHECK(graph.find(path[2])->type == editing::kPathType);
+    CHECK(graph.validate(builtinRegistry()));
+
+    CHECK(editing::removePath(graph, "amp"));
+    CHECK(editing::removePath(graph, "path_a"));
+    CHECK_FALSE(editing::removePath(graph, copy)); // the last one is no parallel path any more
+    CHECK(graph.nodes().size() == 4);
+
+    // Beside a single module of a plain chain
+    CHECK(editing::addPathBeside(graph, builtinRegistry(), "drive") == "path_a");
+    CHECK(editing::isInParallelPath(graph, "drive"));
+    CHECK_FALSE(editing::canDisconnect(graph, {"input", "drive"}));
+}
+
+TEST_CASE("the default rig is arranged as in the documentation")
+{
+    const auto layout = RoutingLayout::of(makeDefaultPreset().graph, {"path_b", "path_direct"});
+    CHECK(layout.columns == 9);
+    CHECK(layout.rows == 3);
+    const auto at = [&](const char* id) { return std::pair{layout.find(id)->row, layout.find(id)->column}; };
+    CHECK(at("overdrive") == std::pair{0, 1});
+    CHECK(at("amp_a") == std::pair{0, 3});
+    CHECK(at("path_b") == std::pair{1, 5});
+    CHECK(at("path_direct") == std::pair{2, 3});
+    CHECK(at("chorus") == std::pair{0, 6});
+    CHECK(layout.find("cab_a")->audible);
+    CHECK_FALSE(layout.find("amp_b")->audible);
+}
+
+TEST_CASE("inserting a module leaves the paths in their order")
+{
+    auto graph = makeDefaultPreset().graph;
+    editing::insertInto(graph, {"distortion", "amp_a"}, type("effect.chorus"));
+    const auto layout = RoutingLayout::of(graph);
+    CHECK(layout.find("amp_a")->row == 0);
+    CHECK(layout.find("amp_b")->row == 1);
+    CHECK(layout.find("path_direct")->row == 2);
+}
+
+TEST_CASE("random editing always leaves a playable and readable routing")
+{
+    const auto types = builtinRegistry().modules();
+    Engine engine(builtinRegistry());
+    for (uint32_t seed = 0; seed < 60; ++seed)
+    {
+        std::mt19937 random(seed);
+        const auto pick = [&random](size_t count) { return size_t(random() % count); };
+        auto graph = makeDefaultPreset().graph;
+        for (int step = 0; step < 40; ++step)
+        {
+            const auto connection = graph.connections()[pick(graph.connections().size())];
+            const auto& newType = types[pick(types.size())];
+            const auto isSend = AudioGraph::outputBus(connection.to) > 0;
+            const auto id = graph.nodes().empty() ? std::string("input") : graph.nodes()[pick(graph.nodes().size())].id;
+            const auto other = graph.nodes().empty() ? std::string("output.main") : graph.nodes()[pick(graph.nodes().size())].id;
+            const auto growing = graph.nodes().size() < 16;
+            switch (pick(10))
+            {
+                case 0:
+                    if (growing && !isSend)
+                        editing::insertInto(graph, connection, newType);
+                    break;
+                case 1:
+                    if (growing)
+                        editing::insertBefore(graph, id, newType);
+                    break;
+                case 2:
+                    if (growing)
+                        editing::insertAfter(graph, id, newType);
+                    break;
+                case 3: editing::replace(graph, builtinRegistry(), id, newType); break;
+                case 4: editing::remove(graph, id); break;
+                case 5:
+                    if (!isSend)
+                        editing::moveInto(graph, id, connection);
+                    break;
+                case 6:
+                    if (growing)
+                        editing::addPath(graph, builtinRegistry(), id, other);
+                    break;
+                case 7:
+                    if (growing)
+                        editing::duplicatePath(graph, builtinRegistry(), id);
+                    break;
+                case 8: editing::removePath(graph, id); break;
+                default:
+                    if (editing::canDisconnect(graph, connection))
+                        graph.disconnect(connection.from, connection.to);
+            }
+            CAPTURE(seed);
+            CAPTURE(step);
+            const auto status = graph.validate(builtinRegistry());
+            REQUIRE_MESSAGE(status, status.error);
+            for (const auto& node : graph.nodes())
+            {
+                CHECK_MESSAGE(editing::reaches(graph, "input", node.id), node.id);
+                CHECK_MESSAGE(editing::reaches(graph, node.id, "output.main"), node.id);
+            }
+            checkLayout(graph);
+        }
+        const auto status = engine.setGraph(graph);
+        CHECK_MESSAGE(status, status.error);
+    }
+}
+
+TEST_SUITE_END();

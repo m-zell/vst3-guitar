@@ -13,8 +13,16 @@ iplug_add_plugin(Guitar
     SOURCES
         config.h
         Editor.cpp
+        EditorControls.cpp
+        EditorControls.h
+        EditorHost.h
         Plugin.cpp
         Plugin.h
+        RoutingLayout.cpp
+        RoutingLayout.h
+        RoutingView.cpp
+        RoutingView.h
+        Theme.h
     RESOURCES
         resources/fonts/Roboto-Regular.ttf
     FORMATS ${GUITAR_FORMATS}
