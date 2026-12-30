@@ -36,7 +36,7 @@
 
 Chorus and Flanger are in the loop of the first amp by default. Effects can also be placed after the cabinet, like in a studio after the recording. The editor marks them with *Behind Speaker*.
 
-**Noise gate:** put it into the loop of a high-gain amp, directly behind the preamp, where the default rig has *Noise Gate B*. It always listens to the clean guitar, so it closes in the pauses but lets long notes ring. To set it, click its block, mute the strings and read the level of the guitar at the bottom of the window. Turn *Threshold* a little above it. The second gate in front of the overdrive is off by default.
+**Noise gate:** put it into the loop of a high-gain amp, directly behind the preamp, where the default rig has *Noise Gate B*. It always listens to the clean guitar, so it closes in the pauses but lets long notes ring. To set it, click its block, mute the strings and read the level of the guitar at the bottom of the window. Turn *Threshold* a little above it. *Attack* is the time the gate takes to open, *Hold* and *Release* decide how it closes. Everything can be changed while playing. The second gate in front of the overdrive is off by default.
 
 A template replaces the whole rig, including the routing and your own impulse responses, but not the tuner. *Undo* brings all of it back. To keep a changed template, use *Save Preset*.
 

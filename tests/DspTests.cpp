@@ -5,6 +5,7 @@
 #include "gtr/dsp/ToneStack.h"
 #include "gtr/dsp/Tuner.h"
 
+#include <algorithm>
 #include <complex>
 
 using namespace gtr;
@@ -310,6 +311,49 @@ TEST_CASE("the noise gate opens at its threshold, holds, closes 6 dB lower and l
     const auto low = sine(41.2, 0.05, 48000, 48000);
     const auto output = run(*gate, low);
     CHECK(Signal(output.begin() + 4800, output.end()) == Signal(low.begin() + 4800, low.end()));
+}
+
+TEST_CASE("the noise gate opens within its attack time and can be adjusted while playing")
+{
+    IRLoader loader;
+    const auto gate = builtinRegistry().create("effect.noise_gate", {loader});
+    auto& parameters = gate->parameters();
+    const Signal ones(9600, 0.5f);
+    parameters.find("hold")->setValue(500); // the detector ignores a constant level after a moment
+    for (const auto milliseconds : {0.1, 1.0, 20.0, 100.0})
+    {
+        CAPTURE(milliseconds);
+        parameters.find("attack")->setValue(milliseconds);
+        gate->prepare(48000, 64);
+        const auto output = run(*gate, ones);
+        const auto opened = std::find(output.begin(), output.end(), 0.5f) - output.begin();
+        CHECK(double(opened) == doctest::Approx(48 * milliseconds).epsilon(0.02).scale(100));
+    }
+
+    // Turning the knobs under a ringing note is inaudible
+    const auto note = sine(110, 0.5, 48000, 4800);
+    (void)run(*gate, note);
+    (void)run(*gate, note);
+    for (const auto* id : {"attack", "hold", "release", "reduction", "threshold"})
+        for (const auto value : {0.0, 1.0, 0.5})
+        {
+            CAPTURE(id);
+            parameters.find(id)->setNormalized(value);
+            CHECK(run(*gate, note) == note);
+        }
+
+    // In a pause a new reduction is reached gradually
+    parameters.find("threshold")->setValue(-20);
+    parameters.find("attack")->setValue(1);
+    const auto quiet = Signal(24000, 0.01f);
+    (void)run(*gate, quiet);
+    parameters.find("reduction")->setValue(6);
+    const auto output = run(*gate, quiet);
+    float largestStep = 0;
+    for (size_t i = 1; i < output.size(); ++i)
+        largestStep = std::max(largestStep, std::abs(output[i] - output[i - 1]));
+    CHECK(output.back() == doctest::Approx(0.005f).epsilon(0.01));
+    CHECK(largestStep < 0.01f / 40);
 }
 
 TEST_SUITE_END();

@@ -107,8 +107,8 @@ A module describes each parameter once: id, label, unit, range and scale. Host, 
 
 Hosts expect a list of parameters that never changes, while the graph can. `HostParameterMap` therefore offers 160 fixed slots:
 
-- The first 93 belong to the tuner and the **default rig**. They have real names and ranges and never move.
-- The others are called "Slot 94" and so on. Modules that a preset adds take them. Their display text comes from the module behind them.
+- The first 95 belong to the tuner and the **default rig**. They have real names and ranges and never move.
+- The others are called "Slot 96" and so on. Modules that a preset adds take them. Their display text comes from the module behind them.
 - Presets and projects save the assignment. The slot of a removed module stays reserved until no unused slot is left.
 
 Automation takes effect at the start of a host block, not at the exact sample.
@@ -127,7 +127,7 @@ A project remembers which template was chosen last (`template` in the JSON), but
 
 | Module | Method |
 |---|---|
-| Noise Gate | Level of the clean guitar with 6 dB hysteresis and hold, opens in 1 ms, closes evenly in decibels |
+| Noise Gate | Level of the clean guitar with 6 dB hysteresis and hold, opens linearly within the attack time, closes evenly in decibels |
 | Overdrive | Clipping beside the clean signal, with gain and filters from the component values of the classic circuit |
 | Heavy Distortion | Two clipping stages with a tight control in front and a three-band equaliser |
 | Swedish Chainsaw | Nodal simulation of the complete pedal circuit, compared with ngspice, see [docs/CHAINSAW.md](docs/CHAINSAW.md) |

@@ -189,6 +189,7 @@
         "type": "effect.noise_gate",
         "bypassed": true,
         "parameters": {
+          "attack": 1.0,
           "hold": 40.0,
           "reduction": 100.0,
           "release": 80.0,
@@ -201,6 +202,7 @@
         "label": "Noise Gate B",
         "bypassed": false,
         "parameters": {
+          "attack": 1.0,
           "hold": 40.0,
           "reduction": 100.0,
           "release": 80.0,
