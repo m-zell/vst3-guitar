@@ -64,14 +64,16 @@ bool reaches(const AudioGraph& graph, std::string_view from, std::string_view to
 /** Adds a parallel path from one place to another with a path strip in it. */
 bool canAddPath(const AudioGraph& graph, std::string_view from, std::string_view to);
 std::string addPath(AudioGraph& graph, const ModuleRegistry& registry, const std::string& from, const std::string& to);
+/** The same, but the path takes everything that enters `id`, which may be a sum. */
+std::string splitBefore(AudioGraph& graph, const ModuleRegistry& registry, std::string_view id, const std::string& to);
+/** The modules and the main output in front of which a path can end that starts before `id`, in the order of the signal. */
+std::vector<std::string> joinsFor(const AudioGraph& graph, std::string_view id);
 
 /** The modules between the split in front of `id` and the sum behind it. Only `id` itself if it is not in a parallel
     path. */
 std::vector<std::string> pathOf(const AudioGraph& graph, std::string_view id);
 bool isInParallelPath(const AudioGraph& graph, std::string_view id);
 
-/** Adds an empty path with a path strip next to pathOf(id). */
-std::string addPathBeside(AudioGraph& graph, const ModuleRegistry& registry, std::string_view id);
 /** Adds a copy of pathOf(id) with all settings next to it. Returns the id of the first module. */
 std::string duplicatePath(AudioGraph& graph, const ModuleRegistry& registry, std::string_view id);
 /** Only if isInParallelPath(). */

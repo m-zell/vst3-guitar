@@ -14,7 +14,8 @@
     - Click a block to edit it, click its lamp to bypass it (or to mute a path), right-click it for more.
     - Drag a block onto a "+" to move it there.
     - Click a "+" to insert a module at this place.
-    - Drag from the dot at the right side of a block to a later block to add a parallel path.
+    - Click the fork below a "+" to split the signal there into a parallel path.
+    - Drag from the fork, or from the dot at the right side of a block, to a later block to do the same.
     - Drag the background or turn the wheel to scroll.
 
     It shows a copy of the routing. After a change the editor creates a new view.
@@ -36,6 +37,8 @@ public:
     [[nodiscard]] bool isMenuOpen() const { return menuOpen; }
     /** The menu for the place of the selected module, for buttons outside of the view. */
     void openReplaceMenu(const std::string& nodeId, const iplug::igraphics::IRECT& area);
+    /** Asks where a new path that starts in front of a module joins the signal again. */
+    void openSplitMenu(const std::string& nodeId, const iplug::igraphics::IRECT& area);
 
     void Draw(iplug::igraphics::IGraphics& graphics) override;
     void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
@@ -55,14 +58,15 @@ private:
         Block,
         Lamp,
         Port, ///< Where a new path starts.
-        Plus
+        Plus,
+        Split ///< The fork below a plus.
     };
 
     struct Hit
     {
         Part part = Part::Background;
         std::string id;  ///< Of a block.
-        size_t wire = 0; ///< For Part::Plus.
+        size_t wire = 0; ///< For Part::Plus and Part::Split.
         bool operator==(const Hit&) const = default;
     };
 
@@ -83,6 +87,7 @@ private:
     [[nodiscard]] static IRECT lampArea(const IRECT& block);
     [[nodiscard]] static Point portOf(const IRECT& block) { return {block.R, block.MH()}; }
     [[nodiscard]] Point plusOf(const RoutingLayout::Wire& wire) const;
+    [[nodiscard]] Point splitOf(const RoutingLayout::Wire& wire) const;
     [[nodiscard]] Hit hitAt(float x, float y) const;
     /** The wire on which a dragged block would land, or -1. */
     [[nodiscard]] int dropWireAt(float x, float y) const;
@@ -103,6 +108,7 @@ private:
 
     void drawEffectsLoop(IGraphics& graphics, const RoutingLayout::Block& preamp);
     void drawWire(IGraphics& graphics, const RoutingLayout::Wire& wire);
+    void drawSplit(IGraphics& graphics, const Point& centre, bool lit);
     void drawBlock(IGraphics& graphics, const RoutingLayout::Block& block);
     void drawPathValues(IGraphics& graphics, const std::string& id, const IRECT& area, const iplug::igraphics::IColor& color);
 
@@ -115,8 +121,15 @@ private:
     /** `old` is the module that will be replaced, if there is one. */
     void addModuleItems(iplug::igraphics::IPopupMenu& target, const ModuleChosen& chosen, const gtr::ModuleInfo* old = nullptr);
     void addSubmenu(const std::string& text, const ModuleChosen& chosen, const gtr::ModuleInfo* old = nullptr);
+    /** `split` adds a path that ends in front of the given block. */
+    using Split = std::function<std::string(gtr::AudioGraph&, const std::string& join)>;
+    /** The places at which a path can end that starts in front of `id`. */
+    void addSplitItems(iplug::igraphics::IPopupMenu& target, const std::string& id, const Split& split);
+    [[nodiscard]] Split splittingBefore(const std::string& id);
+    [[nodiscard]] Split splittingInto(const gtr::GraphConnection& connection);
     void openMenu(const IRECT& area);
     void openPlusMenu(const RoutingLayout::Wire& wire);
+    void openSplitMenu(const RoutingLayout::Wire& wire);
     void openBlockMenu(const std::string& id, float x, float y);
 
     EditorHost& host;
