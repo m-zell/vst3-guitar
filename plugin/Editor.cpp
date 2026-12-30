@@ -123,8 +123,8 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
                   { changeRouting([id](AudioGraph& changed) { return editing::remove(changed, id) ? id : std::string(); }); });
         addButton(104, editing::isInParallelPath(graph, id) ? "Duplicate Path" : "Duplicate", [this, id]
                   { changeRouting([id](AudioGraph& changed) { return editing::duplicatePath(changed, registry(), id); }); });
-        addButton(124, "Add Parallel Path", [this, id]
-                  { changeRouting([id](AudioGraph& changed) { return editing::addPathBeside(changed, registry(), id); }); });
+        const auto splitArea = header.GetFromRight(124);
+        addButton(124, "Add Parallel Path", [this, id, splitArea] { routingView->openSplitMenu(id, splitArea); });
         const auto replaceArea = header.GetFromRight(80);
         addButton(80, "Replace...", [this, id, replaceArea] { routingView->openReplaceMenu(id, replaceArea); });
     }
@@ -306,8 +306,8 @@ void GuitarPlugin::updateTexts()
     const auto status = module != nullptr ? module->status() : std::string();
     show(statusText, !status.empty()    ? status
                      : !message.empty() ? message
-                                        : "Click + to insert a module.  Drag a block to move it.  Drag the dot on its right "
-                                          "side to a later block for a parallel path.  Right-click for more.");
+                                        : "Click + to insert a module.  Click the fork below it to split the signal into a "
+                                          "parallel path.  Drag a block to move it.  Right-click for more.");
     show(latencyText, "Latency " + std::to_string(engine.latencySamples()) + " samples");
 }
 

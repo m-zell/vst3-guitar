@@ -21,6 +21,8 @@ constexpr float kWidestBlock = 84, kNarrowestBlock = 70, kBlockHeight = 52, kGap
 /** Distance of the vertical parts of a wire from the blocks. The "+" is between them. */
 constexpr float kBend = 9;
 constexpr float kPlusRadius = 7;
+/** From the centre of a "+" down to the fork that splits the signal. */
+constexpr float kSplitDistance = 18;
 
 float distance(float x1, float y1, float x2, float y2)
 {
@@ -153,6 +155,12 @@ RoutingView::Point RoutingView::plusOf(const RoutingLayout::Wire& wire) const
     return {blockArea(wire.fromColumn, 0).R + kGap * 0.5f, lane};
 }
 
+RoutingView::Point RoutingView::splitOf(const RoutingLayout::Wire& wire) const
+{
+    const auto plus = plusOf(wire);
+    return {plus.x, plus.y + kSplitDistance};
+}
+
 RoutingView::Hit RoutingView::hitAt(float x, float y) const
 {
     for (const auto& block : layout.blocks)
@@ -169,8 +177,11 @@ RoutingView::Hit RoutingView::hitAt(float x, float y) const
     for (size_t i = 0; i < layout.wires.size(); ++i)
     {
         const auto plus = plusOf(layout.wires[i]);
-        if (distance(x, y, plus.x, plus.y) < kPlusRadius + 3)
+        if (distance(x, y, plus.x, plus.y) < kSplitDistance * 0.5f)
             return {Part::Plus, {}, i};
+        const auto split = splitOf(layout.wires[i]);
+        if (distance(x, y, split.x, split.y) < kSplitDistance * 0.5f)
+            return {Part::Split, {}, i};
     }
     return {};
 }
@@ -255,6 +266,7 @@ void RoutingView::Draw(IGraphics& graphics)
         const auto& color = lit ? theme::window : theme::dimmed;
         graphics.DrawLine(color, plus.x - 3.5f, plus.y, plus.x + 3.5f, plus.y, nullptr, 1.5f);
         graphics.DrawLine(color, plus.x, plus.y - 3.5f, plus.x, plus.y + 3.5f, nullptr, 1.5f);
+        drawSplit(graphics, splitOf(layout.wires[i]), !dragging && hovered == Hit{Part::Split, {}, i});
     }
 
     if (dragging && pressed.part == Part::Block)
@@ -306,7 +318,7 @@ void RoutingView::drawEffectsLoop(IGraphics& graphics, const RoutingLayout::Bloc
     graphics.FillRect(theme::loopFill, area);
     graphics.DrawLine(theme::loopFrame, area.L, area.T, area.R, area.T);
     graphics.DrawLine(theme::loopFrame, area.L, area.B, area.R, area.B);
-    graphics.DrawText(theme::font(11, theme::accent), "LOOP", IRECT(start.R, start.MH() + 10, start.R + kGap, start.MH() + 24));
+    graphics.DrawText(theme::font(11, theme::accent), "LOOP", IRECT(start.R, start.MH() - 24, start.R + kGap, start.MH() - 10));
 }
 
 void RoutingView::drawWire(IGraphics& graphics, const RoutingLayout::Wire& wire)
@@ -340,6 +352,21 @@ void RoutingView::drawWire(IGraphics& graphics, const RoutingLayout::Wire& wire)
     }
     graphics.PathLineTo(corners.back().x, corners.back().y);
     graphics.PathStroke(sounds ? theme::wire : theme::wireSilent, sounds ? 2.0f : 1.5f);
+}
+
+void RoutingView::drawSplit(IGraphics& graphics, const Point& centre, bool lit)
+{
+    const auto [x, y] = centre;
+    graphics.FillCircle(lit ? theme::accent : theme::window, x, y, lit ? kPlusRadius + 2 : kPlusRadius);
+    graphics.DrawCircle(lit ? theme::accent : theme::outline, x, y, lit ? kPlusRadius + 2 : kPlusRadius);
+    for (const auto side : {-1.0f, 1.0f})
+    {
+        graphics.PathMoveTo(x - 4.5f, y);
+        graphics.PathLineTo(x - 2, y);
+        graphics.PathCubicBezierTo(x + 0.5f, y, x, y + side * 3, x + 2.5f, y + side * 3);
+        graphics.PathLineTo(x + 4.5f, y + side * 3);
+        graphics.PathStroke(lit ? theme::window : theme::dimmed, 1.4f);
+    }
 }
 
 void RoutingView::drawBlock(IGraphics& graphics, const RoutingLayout::Block& block)
@@ -458,6 +485,8 @@ void RoutingView::OnMouseDown(float x, float y, const IMouseMod& mod)
         openBlockMenu(pressed.id, x, y);
     else if (mod.R && pressed.part == Part::Plus)
         openPlusMenu(layout.wires[pressed.wire]);
+    else if (mod.R && pressed.part == Part::Split)
+        openSplitMenu(layout.wires[pressed.wire]);
 }
 
 void RoutingView::OnMouseDrag(float x, float y, float dX, float dY, const IMouseMod& mod)
@@ -470,6 +499,8 @@ void RoutingView::OnMouseDrag(float x, float y, float dX, float dY, const IMouse
         return;
     if (pressed.part == Part::Lamp) // the lamp is part of the block when it is dragged
         pressed.part = Part::Block;
+    if (pressed.part == Part::Split) // the path starts where the connection does
+        pressed = {Part::Port, layout.wires[pressed.wire].connection.from};
     const auto isModule = graph.find(pressed.id) != nullptr;
     dragging = pressed.part == Part::Port || pressed.part == Part::Background || (pressed.part == Part::Block && isModule);
     if (pressed.part == Part::Background)
@@ -509,6 +540,7 @@ void RoutingView::OnMouseUp(float x, float y, const IMouseMod& mod)
     {
         case Part::Lamp: host.toggle(lampAddress(pressed.id)); break;
         case Part::Plus: openPlusMenu(layout.wires[pressed.wire]); break;
+        case Part::Split: openSplitMenu(layout.wires[pressed.wire]); break;
         case Part::Block:
         case Part::Port:
             if (pressed.id != AudioGraph::kMainOutput)
@@ -629,6 +661,54 @@ void RoutingView::addSubmenu(const std::string& text, const ModuleChosen& chosen
     menu.AddItem(text.c_str(), submenu);
 }
 
+RoutingView::Split RoutingView::splittingBefore(const std::string& id)
+{
+    return [this, id](AudioGraph& changed, const std::string& join)
+    { return editing::splitBefore(changed, host.modules(), id, join); };
+}
+
+RoutingView::Split RoutingView::splittingInto(const gtr::GraphConnection& connection)
+{
+    return [this, from = connection.from](AudioGraph& changed, const std::string& join)
+    { return editing::addPath(changed, host.modules(), from, join); };
+}
+
+void RoutingView::addSplitItems(IPopupMenu& target, const std::string& id, const Split& split)
+{
+    const auto add = [&](const std::string& text, const std::string& join)
+    {
+        addItem(target, text,
+                [this, split, join] { host.changeRouting([&](AudioGraph& changed) { return split(changed, join); }); });
+    };
+
+    // Most paths run to the end, so that is the first choice
+    target.AddItem("New parallel path from here to", -1, IPopupMenu::Item::kTitle);
+    add("The end (Main Out)", AudioGraph::kMainOutput);
+    auto joins = editing::joinsFor(graph, id);
+    joins.pop_back(); // the main output
+    if (!joins.empty())
+        target.AddItem("or only up to", -1, IPopupMenu::Item::kTitle);
+    for (const auto& join : joins)
+        add("Before " + titleOf(join), join);
+}
+
+void RoutingView::openSplitMenu(const RoutingLayout::Wire& wire)
+{
+    menu.Clear();
+    actions.clear();
+    addSplitItems(menu, wire.connection.to, splittingInto(wire.connection));
+    const auto split = splitOf(wire);
+    openMenu(IRECT(split.x - 9, split.y - 9, split.x + 9, split.y + 9));
+}
+
+void RoutingView::openSplitMenu(const std::string& nodeId, const IRECT& area)
+{
+    menu.Clear();
+    actions.clear();
+    addSplitItems(menu, nodeId, splittingBefore(nodeId));
+    openMenu(area);
+}
+
 void RoutingView::openMenu(const IRECT& area)
 {
     menuOpen = true;
@@ -657,6 +737,9 @@ void RoutingView::openPlusMenu(const RoutingLayout::Wire& wire)
     addModuleItems(menu, inserting([connection](AudioGraph& changed, const gtr::ModuleInfo& type)
                                    { return editing::insertInto(changed, connection, type); }));
     menu.AddSeparator();
+    auto* paths = new IPopupMenu(); // the menu deletes it
+    addSplitItems(*paths, connection.to, splittingInto(connection));
+    menu.AddItem("Split the Signal Here", paths);
     addItem(
         menu, "Remove this connection",
         [this, connection]
@@ -702,8 +785,9 @@ void RoutingView::openBlockMenu(const std::string& id, float x, float y)
     {
         const auto inPath = editing::isInParallelPath(graph, id);
         menu.AddSeparator();
-        addItem(menu, "Add Parallel Path",
-                change([this, id](AudioGraph& changed) { return editing::addPathBeside(changed, host.modules(), id); }));
+        auto* paths = new IPopupMenu(); // the menu deletes it
+        addSplitItems(*paths, id, splittingBefore(id));
+        menu.AddItem("Split the Signal Before", paths);
         addItem(menu, inPath ? "Duplicate Path" : "Duplicate in Parallel",
                 change([this, id](AudioGraph& changed) { return editing::duplicatePath(changed, host.modules(), id); }));
         menu.AddSeparator();

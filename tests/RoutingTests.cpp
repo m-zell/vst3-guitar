@@ -124,10 +124,10 @@ TEST_CASE("removing a module closes the gap")
     CHECK(wiresOf(graph).find("cab_a>output.aux1") != std::string::npos);
     CHECK_FALSE(editing::remove(graph, "path_a"));
 
-    // Down to nothing
+    // Down to nothing. Path A goes first and takes its send along, the send of the last path moves to the input
     while (!graph.nodes().empty())
         CHECK(editing::remove(graph, std::string(graph.nodes().front().id)));
-    CHECK(wiresOf(graph) == "input>output.aux1 input>output.main input>output.aux2 input>output.aux3");
+    CHECK(wiresOf(graph) == "input>output.main input>output.aux2 input>output.aux3");
 }
 
 TEST_CASE("a module moves together with its send")
@@ -185,9 +185,63 @@ TEST_CASE("parallel paths can be added, copied and removed")
     CHECK(graph.nodes().size() == 4);
 
     // Beside a single module of a plain chain
-    CHECK(editing::addPathBeside(graph, builtinRegistry(), "drive") == "path_a");
+    CHECK(editing::splitBefore(graph, builtinRegistry(), "drive", graph.connections()[1].to) == "path_a");
     CHECK(editing::isInParallelPath(graph, "drive"));
     CHECK_FALSE(editing::canDisconnect(graph, {"input", "drive"}));
+}
+
+TEST_CASE("the signal can be split at every connection, also when only one path is left")
+{
+    // As after removing the paths B and direct from the default rig
+    auto single = makeDefaultPreset().graph;
+    CHECK(editing::removePath(single, "path_b"));
+    CHECK(editing::removePath(single, "path_direct"));
+    const auto end = std::string(AudioGraph::kMainOutput);
+    CHECK(editing::joinsFor(single, "power_a") == std::vector<std::string>{"power_a", "cab_a", "path_a", end});
+    CHECK(editing::joinsFor(single, end) == std::vector<std::string>{end});
+
+    AudioGraph empty;
+    empty.connect(AudioGraph::kInput, AudioGraph::kMainOutput);
+    for (const auto& graph : {single, empty, makeDefaultPreset().graph})
+        for (const auto& connection : graph.connections())
+        {
+            if (AudioGraph::outputBus(connection.to) > 0)
+                continue;
+            for (const auto& join : editing::joinsFor(graph, connection.to))
+            {
+                CAPTURE(connection.from);
+                CAPTURE(join);
+                auto changed = graph;
+                const auto id = editing::addPath(changed, builtinRegistry(), connection.from, join);
+                REQUIRE_FALSE(id.empty());
+                CHECK(changed.validate(builtinRegistry()));
+                CHECK(changed.nodes().size() == graph.nodes().size() + 1);
+                checkLayout(changed);
+                // The signal can be split again on the new path
+                CHECK_FALSE(editing::addPath(changed, builtinRegistry(), id, end).empty());
+                // Removing the path brings the old routing back
+                changed = graph;
+                editing::addPath(changed, builtinRegistry(), connection.from, join);
+                CHECK(editing::remove(changed, id));
+                CHECK(changed.connections() == graph.connections());
+            }
+        }
+
+    // Removed module by module, a path takes its send with it
+    auto rig = makeDefaultPreset().graph;
+    for (const auto& id : editing::pathOf(rig, "path_b"))
+        CHECK(editing::remove(rig, id));
+    CHECK(wiresOf(rig).find("output.aux2") == std::string::npos);
+    CHECK(wiresOf(rig).find("path_a>output.aux1") != std::string::npos);
+
+    // The second path gets the name and the host parameters of the default rig back
+    CHECK(editing::splitBefore(single, builtinRegistry(), "preamp_a", end) == "path_b");
+    // In front of a sum the new path takes all of its sources
+    const auto sum = editing::insertBefore(single, end, type("effect.chorus"));
+    const auto both = editing::splitBefore(single, builtinRegistry(), sum, end);
+    CHECK(wiresOf(single).find("path_a>" + both) != std::string::npos);
+    CHECK(wiresOf(single).find("path_b>" + both) != std::string::npos);
+    CHECK(editing::splitBefore(single, builtinRegistry(), "cab_a", "preamp_a").empty()); // would be a loop
 }
 
 TEST_CASE("effects can be placed in the loop of an amp")
@@ -228,6 +282,12 @@ TEST_CASE("the default rig is arranged as in the documentation")
     CHECK(at("chorus") == std::pair{0, 5});
     CHECK(layout.find("cab_a")->audible);
     CHECK_FALSE(layout.find("preamp_b")->audible);
+
+    // A path that starts further left gets its own row instead of appearing to lead into the second amp
+    auto split = makeDefaultPreset().graph;
+    CHECK(editing::removePath(split, "path_direct"));
+    const auto id = editing::addPath(split, builtinRegistry(), "overdrive", "cab_a");
+    CHECK(RoutingLayout::of(split).find(id)->row == 2);
 }
 
 TEST_CASE("inserting a module leaves the paths in their order")
@@ -257,7 +317,7 @@ TEST_CASE("random editing always leaves a playable and readable routing")
             const auto id = graph.nodes().empty() ? std::string("input") : graph.nodes()[pick(graph.nodes().size())].id;
             const auto other = graph.nodes().empty() ? std::string("output.main") : graph.nodes()[pick(graph.nodes().size())].id;
             const auto growing = graph.nodes().size() < 16;
-            switch (pick(10))
+            switch (pick(11))
             {
                 case 0:
                     if (growing && !isSend)
@@ -286,6 +346,10 @@ TEST_CASE("random editing always leaves a playable and readable routing")
                         editing::duplicatePath(graph, builtinRegistry(), id);
                     break;
                 case 8: editing::removePath(graph, id); break;
+                case 9:
+                    if (growing)
+                        editing::splitBefore(graph, builtinRegistry(), id, other);
+                    break;
                 default:
                     if (editing::canDisconnect(graph, connection))
                         graph.disconnect(connection.from, connection.to);

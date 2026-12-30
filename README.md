@@ -6,7 +6,7 @@
 
 > **Status: 0.1.0, the core of the platform.** Engine, first modules and tests work. The sound has been tuned by measurement, not yet by ear.
 
-![The editor with two amps in parallel](docs/editor.png)
+![The editor with the template Black Anvil](docs/editor.png)
 
 ## What it does
 
@@ -28,7 +28,8 @@
 | Put an effect into the loop of an amp | Click a **+** in the area marked *Loop*, between preamp and power amp |
 | Move a module | Drag its block onto another **+** |
 | Edit, bypass | Click the block, click its lamp. The lamp of a path strip mutes the path. |
-| Add a parallel path | *Add Parallel Path*, *Duplicate Path*, or drag the dot on the right side of a block to a later block |
+| Split the signal into a parallel path | Click the **fork** below a **+** and choose where the path ends, or drag the fork to a later block |
+| Copy a path with all its modules | *Duplicate Path* |
 | Set level, pan and phase of a path | Click its path strip |
 | Replace, rename, remove, send to an auxiliary output | Buttons next to the name of the module, or right-click the block |
 | Enter a number, reset a knob | Click the number, double-click the knob |

@@ -302,7 +302,17 @@ bool remove(AudioGraph& graph, std::string_view id)
     const std::string nodeId(id);
     if (graph.find(nodeId) == nullptr)
         return false;
-    closeGap(graph, nodeId, false);
+    // Without the last module of a path nothing is left of it, so its sends must not move to the module in front of it
+    const auto sources = sourcesOf(graph, nodeId), targets = targetsOf(graph, nodeId);
+    const auto isWholePath =
+        !targets.empty() && std::all_of(sources.begin(), sources.end(),
+                                        [&](const auto& source)
+                                        {
+                                            return std::all_of(targets.begin(), targets.end(), [&](const auto& target)
+                                                               { return reachesWithout(graph, source, target, nodeId); });
+                                        });
+    if (!isWholePath)
+        closeGap(graph, nodeId, false);
     return graph.removeNode(nodeId);
 }
 
@@ -338,6 +348,43 @@ std::string addPath(AudioGraph& graph, const ModuleRegistry& registry, const std
     return id;
 }
 
+std::string splitBefore(AudioGraph& graph, const ModuleRegistry& registry, std::string_view id, const std::string& to)
+{
+    const auto* strip = registry.find(kPathType);
+    const auto sources = sourcesOf(graph, id);
+    if (strip == nullptr || sources.empty() ||
+        !std::all_of(sources.begin(), sources.end(), [&](const auto& source) { return canAddPath(graph, source, to); }))
+        return {};
+    const auto added = addModule(graph, *strip);
+    connectBetween(graph, sources, added, added, {to});
+    return added;
+}
+
+std::vector<std::string> joinsFor(const AudioGraph& graph, std::string_view id)
+{
+    Ids open, joins;
+    for (const auto& node : graph.nodes())
+        if (reaches(graph, id, node.id))
+            open.push_back(node.id);
+    while (!open.empty())
+    {
+        // There is always one that no other can still lead to, because the graph has no loops
+        const auto next =
+            std::find_if(open.begin(), open.end(),
+                         [&](const auto& candidate)
+                         {
+                             return std::none_of(open.begin(), open.end(), [&](const auto& other)
+                                                 { return other != candidate && reaches(graph, other, candidate); });
+                         });
+        if (next == open.end())
+            break;
+        joins.push_back(*next);
+        open.erase(next);
+    }
+    joins.emplace_back(AudioGraph::kMainOutput);
+    return joins;
+}
+
 std::vector<std::string> pathOf(const AudioGraph& graph, std::string_view id)
 {
     Ids path{std::string(id)};
@@ -363,20 +410,6 @@ std::vector<std::string> pathOf(const AudioGraph& graph, std::string_view id)
 bool isInParallelPath(const AudioGraph& graph, std::string_view id)
 {
     return isBesideOthers(graph, pathOf(graph, id));
-}
-
-std::string addPathBeside(AudioGraph& graph, const ModuleRegistry& registry, std::string_view id)
-{
-    const auto* strip = registry.find(kPathType);
-    if (strip == nullptr || graph.find(id) == nullptr)
-        return {};
-    const auto path = pathOf(graph, id);
-    const auto sources = sourcesOf(graph, path.front()), targets = targetsOf(graph, path.back());
-    if (sources.empty() || targets.empty())
-        return {};
-    const auto added = addModule(graph, *strip);
-    connectBetween(graph, sources, added, added, targets);
-    return added;
 }
 
 std::string duplicatePath(AudioGraph& graph, const ModuleRegistry& registry, std::string_view id)

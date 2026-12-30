@@ -6,6 +6,7 @@
 - New effect Noise Gate. It listens to the clean guitar wherever it is placed, also in the effects loop. The default rig has one in front of the effects (off) and one in the loop of the high-gain amp (on)
 - Graphical editor: the signal flow is shown as blocks. Modules can be inserted, moved, replaced, renamed and removed, parallel paths added and copied, with undo and redo
 - Effects loop in every amp: amps consist of a preamp and a power amp, and effects can be inserted between them. Chorus and Flanger of the default rig are now in the loop of the first amp. This replaces the types `amp.american_clean` and `amp.modern_high_gain`, so presets from before this change need to be adapted
+- The signal can be split at every place of the routing: a fork below each + adds a parallel path and asks where it ends
 - New effect Swedish Chainsaw: component-level model of the heavy metal pedal behind the Swedish death metal sound, with the preset `swedish_death.json`
 - The plugin is called ZAT Amp Sim, short for Zell Audio Tech Amp Simulation, and has new identifiers. Hosts see it as a different plugin than the earlier test builds named "Guitar".
 
