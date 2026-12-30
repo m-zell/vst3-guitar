@@ -21,7 +21,7 @@ namespace gtr
 /** A parameter of the tuner or of a node, together with the place where hosts and editors find it. */
 struct ParameterEntry
 {
-    std::string address; ///< "node/parameter", for example "amp_a/treble".
+    std::string address; ///< "node/parameter", for example "preamp_a/treble".
     std::string label;   ///< For lists in which the module is not visible, for example "Amp A Treble".
     std::string nodeId;  ///< "tuner" for the tuner.
     Parameter* parameter = nullptr;

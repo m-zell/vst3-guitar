@@ -77,17 +77,17 @@ void checkLayout(const AudioGraph& graph)
 
 TEST_CASE("a module can be inserted at every kind of place")
 {
-    auto graph = chain({{"amp", "amp.american_clean"}});
+    auto graph = chain({{"amp", "preamp.american_clean"}});
     CHECK(editing::insertInto(graph, {"input", "amp"}, type("effect.overdrive")) == "overdrive");
     CHECK(wiresOf(graph) == "input>overdrive amp>output.main overdrive>amp");
     CHECK(editing::insertInto(graph, {"input", "amp"}, type("effect.overdrive")).empty()); // no longer connected
 
     graph = makeDefaultPreset().graph;
-    CHECK(editing::insertBefore(graph, "chorus", type("effect.overdrive")) == "overdrive_2");
+    CHECK(editing::insertBefore(graph, "output.main", type("effect.overdrive")) == "overdrive_2");
     CHECK(graph.find("overdrive_2")->label == "Overdrive 2");
     CHECK(wiresOf(graph).find("path_a>overdrive_2 ") != std::string::npos);
     CHECK(wiresOf(graph).find("path_b>overdrive_2 ") != std::string::npos);
-    CHECK(wiresOf(graph).find("overdrive_2>chorus") != std::string::npos);
+    CHECK(wiresOf(graph).find("overdrive_2>output.main") != std::string::npos);
 
     // Everything behind the input, but not its send
     CHECK(editing::insertAfter(graph, "input", type("effect.chorus")) == "chorus_2");
@@ -100,27 +100,27 @@ TEST_CASE("modules of the default rig get their host parameters back")
 {
     auto graph = makeDefaultPreset().graph;
     CHECK(editing::remove(graph, "cab_a"));
-    CHECK(editing::insertInto(graph, {"amp_a", "path_a"}, type("cab.speaker")) == "cab_a");
+    CHECK(editing::insertInto(graph, {"power_a", "path_a"}, type("cab.speaker")) == "cab_a");
     CHECK(graph.find("cab_a")->label == "Cabinet A");
 
     // The id of one type is never given to another one
-    CHECK(editing::remove(graph, "amp_a"));
-    CHECK(editing::insertInto(graph, {"distortion", "cab_a"}, type("amp.modern_high_gain")) == "modern_high_gain");
+    CHECK(editing::remove(graph, "preamp_a"));
+    CHECK(editing::insertInto(graph, {"distortion", "chorus"}, type("preamp.modern_high_gain")) == "modern_high_gain");
 }
 
 TEST_CASE("removing a module closes the gap")
 {
     auto graph = makeDefaultPreset().graph;
     CHECK(editing::remove(graph, "distortion")); // the split moves to the overdrive
-    for (const auto* target : {"amp_a", "amp_b", "path_direct"})
+    for (const auto* target : {"preamp_a", "preamp_b", "path_direct"})
         CHECK(wiresOf(graph).find(std::string("overdrive>") + target) != std::string::npos);
 
     // The last module of a parallel path takes the path along, otherwise the plain input would become audible
     CHECK(editing::remove(graph, "path_direct"));
-    CHECK(wiresOf(graph).find("overdrive>chorus") == std::string::npos);
+    CHECK(wiresOf(graph).find("overdrive>output.main") == std::string::npos);
 
     CHECK(editing::remove(graph, "path_a")); // with a send
-    CHECK(wiresOf(graph).find("cab_a>chorus") != std::string::npos);
+    CHECK(wiresOf(graph).find("cab_a>output.main") != std::string::npos);
     CHECK(wiresOf(graph).find("cab_a>output.aux1") != std::string::npos);
     CHECK_FALSE(editing::remove(graph, "path_a"));
 
@@ -144,13 +144,13 @@ TEST_CASE("a module moves together with its send")
 TEST_CASE("replacing keeps the place, the bypass and a personal label")
 {
     auto graph = makeDefaultPreset().graph;
-    graph.find("amp_a")->bypassed = true;
-    const auto id = editing::replace(graph, builtinRegistry(), "amp_a", type("amp.modern_high_gain"));
+    graph.find("preamp_a")->bypassed = true;
+    const auto id = editing::replace(graph, builtinRegistry(), "preamp_a", type("preamp.modern_high_gain"));
     CHECK(id == "modern_high_gain");
-    CHECK(graph.find(id)->label == "Amp A");
+    CHECK(graph.find(id)->label == "Preamp A");
     CHECK(graph.find(id)->bypassed);
-    CHECK(graph.find("amp_a") == nullptr);
-    CHECK(wiresOf(graph).find("distortion>modern_high_gain modern_high_gain>cab_a") != std::string::npos);
+    CHECK(graph.find("preamp_a") == nullptr);
+    CHECK(wiresOf(graph).find("distortion>modern_high_gain modern_high_gain>chorus") != std::string::npos);
 
     graph = chain({{"chorus_2", "effect.chorus"}});
     graph.find("chorus_2")->label = "Chorus 2";
@@ -160,7 +160,7 @@ TEST_CASE("replacing keeps the place, the bypass and a personal label")
 
 TEST_CASE("parallel paths can be added, copied and removed")
 {
-    auto graph = chain({{"drive", "effect.overdrive"}, {"amp", "amp.american_clean"}, {"cab", "cab.speaker"}});
+    auto graph = chain({{"drive", "effect.overdrive"}, {"amp", "preamp.american_clean"}, {"cab", "cab.speaker"}});
     CHECK_FALSE(editing::isInParallelPath(graph, "amp"));
     CHECK(editing::addPath(graph, builtinRegistry(), "cab", "drive").empty()); // would be a loop
     CHECK(editing::addPath(graph, builtinRegistry(), "drive", "drive").empty());
@@ -190,28 +190,53 @@ TEST_CASE("parallel paths can be added, copied and removed")
     CHECK_FALSE(editing::canDisconnect(graph, {"input", "drive"}));
 }
 
+TEST_CASE("effects can be placed in the loop of an amp")
+{
+    const auto& registry = builtinRegistry();
+    auto graph = chain({{"cab", "cab.speaker"}});
+    const auto preamp = editing::insertBefore(graph, "cab", type("preamp.modern_high_gain"));
+    CHECK(editing::powerAmpOf(graph, registry, preamp).empty());
+    CHECK(editing::completeAmp(graph, registry, preamp) == "preamp_b");
+    CHECK(editing::powerAmpOf(graph, registry, preamp) == "power_b");
+    CHECK(editing::effectsLoopOf(graph, registry, preamp).empty());
+
+    CHECK(editing::insertInto(graph, {"preamp_b", "power_b"}, type("effect.chorus")) == "chorus");
+    CHECK(editing::effectsLoopOf(graph, registry, preamp) == std::vector<std::string>{"chorus"});
+    CHECK(editing::loopAround(graph, registry, {"chorus", "power_b"}) == preamp);
+    CHECK(editing::loopAround(graph, registry, {"input", "preamp_b"}).empty());
+    CHECK(editing::loopAround(graph, registry, {"power_b", "cab"}).empty());
+    CHECK_FALSE(editing::isBehindCabinet(graph, registry, "chorus"));
+    CHECK(editing::isBehindCabinet(graph, registry, "output.main"));
+
+    // Another amp keeps the loop
+    CHECK(editing::replaceAmp(graph, registry, preamp, type("preamp.american_clean")) == "preamp_a");
+    CHECK(editing::powerAmpOf(graph, registry, "preamp_a") == "power_a");
+    CHECK(editing::effectsLoopOf(graph, registry, "preamp_a") == std::vector<std::string>{"chorus"});
+    CHECK(graph.validate(registry));
+}
+
 TEST_CASE("the default rig is arranged as in the documentation")
 {
     const auto layout = RoutingLayout::of(makeDefaultPreset().graph, {"path_b", "path_direct"});
-    CHECK(layout.columns == 9);
+    CHECK(layout.columns == 10);
     CHECK(layout.rows == 3);
     const auto at = [&](const char* id) { return std::pair{layout.find(id)->row, layout.find(id)->column}; };
     CHECK(at("overdrive") == std::pair{0, 1});
-    CHECK(at("amp_a") == std::pair{0, 3});
-    CHECK(at("path_b") == std::pair{1, 5});
+    CHECK(at("preamp_a") == std::pair{0, 3});
+    CHECK(at("path_b") == std::pair{1, 6});
     CHECK(at("path_direct") == std::pair{2, 3});
-    CHECK(at("chorus") == std::pair{0, 6});
+    CHECK(at("chorus") == std::pair{0, 4});
     CHECK(layout.find("cab_a")->audible);
-    CHECK_FALSE(layout.find("amp_b")->audible);
+    CHECK_FALSE(layout.find("preamp_b")->audible);
 }
 
 TEST_CASE("inserting a module leaves the paths in their order")
 {
     auto graph = makeDefaultPreset().graph;
-    editing::insertInto(graph, {"distortion", "amp_a"}, type("effect.chorus"));
+    editing::insertInto(graph, {"distortion", "preamp_a"}, type("effect.chorus"));
     const auto layout = RoutingLayout::of(graph);
-    CHECK(layout.find("amp_a")->row == 0);
-    CHECK(layout.find("amp_b")->row == 1);
+    CHECK(layout.find("preamp_a")->row == 0);
+    CHECK(layout.find("preamp_b")->row == 1);
     CHECK(layout.find("path_direct")->row == 2);
 }
 

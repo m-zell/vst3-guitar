@@ -24,9 +24,9 @@
         }
       },
       {
-        "id": "amp",
-        "type": "amp.modern_high_gain",
-        "label": "Amp",
+        "id": "preamp",
+        "type": "preamp.modern_high_gain",
+        "label": "Preamp",
         "bypassed": false,
         "parameters": {
           "bass": 5.0,
@@ -36,12 +36,21 @@
           "eq_750": 0.0,
           "eq_80": 0.0,
           "gain": 2.0,
-          "level": 0.0,
-          "master": 4.0,
           "middle": 6.0,
           "oversampling": 2.0,
-          "presence": 4.0,
           "treble": 5.0
+        }
+      },
+      {
+        "id": "power",
+        "type": "power.modern_high_gain",
+        "label": "Power Amp",
+        "bypassed": false,
+        "parameters": {
+          "level": 0.0,
+          "master": 4.0,
+          "oversampling": 1.0,
+          "presence": 4.0
         }
       },
       {
@@ -70,10 +79,14 @@
       },
       {
         "from": "chainsaw",
-        "to": "amp"
+        "to": "preamp"
       },
       {
-        "from": "amp",
+        "from": "preamp",
+        "to": "power"
+      },
+      {
+        "from": "power",
         "to": "cab"
       },
       {

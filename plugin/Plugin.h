@@ -75,7 +75,7 @@ private:
 
     gtr::Engine engine{registry()};
 
-    std::string selectedNode = "amp_a", message;
+    std::string selectedNode = "preamp_a", message;
     std::vector<gtr::AudioGraph> undoSteps, redoSteps;
     RoutingView::Scroll routingScroll;
     bool layoutOutdated = false; ///< The controls are rebuilt when none of them is in use, see updateEditor().

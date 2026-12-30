@@ -45,8 +45,10 @@ The modules in `dsp_core/src/modules` have no public headers. The rest of the co
 ## Signal flow
 
 ```text
-input ─► Tuner ─► Overdrive ─► Distortion ─┬─► Amp A ─► Cabinet A ─► Path A ─┬─► Chorus ─► Flanger ─► output.main
-                  (default rig)            └─► Amp B ─► Cabinet B ─► Path B ─┘
+                                                  effects loop
+input ─► Tuner ─► Overdrive ─► Distortion ─┬─► Preamp A ─► Chorus ─► Flanger ─► Power A ─► Cabinet A ─► Path A ─┬─► output.main
+                  (default rig)            ├─► Preamp B ──────────────────────► Power B ─► Cabinet B ─► Path B ─┤
+                                           └─► Direct path (muted) ─────────────────────────────────────────────┘
 ```
 
 The tuner is part of the engine and not of the graph, so nothing can be placed in front of it. Everything after it is an `AudioGraph`: nodes and connections without loops.
@@ -54,6 +56,12 @@ The tuner is part of the engine and not of the graph, so nothing can be placed i
 - **Splitting** is a node with several outgoing connections, **summing** a node or output with several incoming ones.
 - **Level, pan, phase invert and mute** of a path are a normal module, `utility.path`.
 - **Outputs** are `output.main` and `output.aux1` to `output.aux4`, all stereo. An amp that is connected to its own output instead of the sum appears separately in the host.
+
+### Amps and their effects loop
+
+An amp is two modules, a preamp and a power amp. The **effects loop is the connection between them**, so an effect in the loop is an ordinary node, and loops need no support from the engine or the preset format. It also makes parallel paths inside a loop possible, and a preamp can drive the power amp of another model.
+
+`ModuleInfo::powerAmp` names the matching other half and `ModuleInfo::ampName` the complete amp. With them the editor offers amps as a whole and inserts both halves at once. `gtr::editing::effectsLoopOf()` finds the loop that the editor shades. The preamps bring the loop to about the level of a guitar, so effects distort there no more than in front of the amp.
 
 Every signal is stereo and in 32-bit float. A mono input feeds both sides.
 
@@ -86,16 +94,16 @@ Modules whose id and type stay the same survive a change of the graph, so a dela
 
 `GraphProcessor` compiles the description into a list of steps in processing order. All buffers are allocated then. `process()` cuts the block of the host into pieces of at most 64 samples and runs the list, so modules never see large or unexpected blocks.
 
-**Latency:** at every sum the player delays the faster paths, and at the end it aligns all outputs. A bypassed module is replaced by a delay of the same length. This keeps parallel amps in phase, whatever is switched on. The oversampler has the same latency for every factor (27 samples), and the convolver has none. The default rig reports 81 samples.
+**Latency:** at every sum the player delays the faster paths, and at the end it aligns all outputs. A bypassed module is replaced by a delay of the same length. This keeps parallel amps in phase, whatever is switched on. The oversampler has the same latency for every factor (27 samples), and the convolver has none. The default rig reports 108 samples.
 
 ## Parameters
 
-A module describes each parameter once: id, label, unit, range and scale. Host, editor, presets and `guitar_render` use this description. The address of a parameter is `node/parameter`, for example `amp_a/treble`.
+A module describes each parameter once: id, label, unit, range and scale. Host, editor, presets and `guitar_render` use this description. The address of a parameter is `node/parameter`, for example `preamp_a/treble`.
 
 Hosts expect a list of parameters that never changes, while the graph can. `HostParameterMap` therefore offers 160 fixed slots:
 
-- The first 79 belong to the tuner and the **default rig**. They have real names and ranges and never move.
-- The others are called "Slot 80" and so on. Modules that a preset adds take them. Their display text comes from the module behind them.
+- The first 83 belong to the tuner and the **default rig**. They have real names and ranges and never move.
+- The others are called "Slot 84" and so on. Modules that a preset adds take them. Their display text comes from the module behind them.
 - Presets and projects save the assignment. The slot of a removed module stays reserved until no unused slot is left.
 
 Automation takes effect at the start of a host block, not at the exact sample.
@@ -112,7 +120,7 @@ Automation takes effect at the start of a host block, not at the exact sample.
 | Heavy Distortion | Two clipping stages with a tight control in front and a three-band equaliser |
 | Swedish Chainsaw | Nodal simulation of the complete pedal circuit, compared with ngspice, see [docs/CHAINSAW.md](docs/CHAINSAW.md) |
 | Chorus, Flanger | Modulated delay lines with interpolation, stereo offset of the oscillator |
-| Amps | Triode stages with grid conduction and moving bias, tone stack calculated from the circuit, power stage with presence |
+| Amps | Triode stages with grid conduction and moving bias, tone stack calculated from the circuit, power stage with presence. Split into preamp and power amp at the effects loop. |
 | Cabinet | Uniformly partitioned convolution (64 samples) without latency, then the microphone |
 | Microphone | Equaliser for type, position and distance, and a reflection from the floor |
 

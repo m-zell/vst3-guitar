@@ -4,7 +4,7 @@ Everything in this repository is written in English: code, comments, labels, doc
 
 ## Adding an amp or effect
 
-A module is one class in `dsp_core/src/modules/`. It becomes available everywhere (presets, editor, `guitar_render`, tests) through **one line** in `BuiltinModules.cpp`. The engine, the plugin and the editor do not change. The example is a tremolo. An amp works the same way with `ModuleCategory::Amplifier`.
+A module is one class in `dsp_core/src/modules/`. It becomes available everywhere (presets, editor, `guitar_render`, tests) through **one line** in `BuiltinModules.cpp`. The engine, the plugin and the editor do not change. The example is a tremolo. An amp works the same way, see [Adding a complete amp](#adding-a-complete-amp).
 
 ### 1. Declare the module
 
@@ -141,6 +141,15 @@ build/guitar_render --in dry.wav --out wet.wav --preset my_rig.json --set tremol
 ```
 
 The editor draws the controls from the parameter descriptions. Only change `makeDefaultPreset()` if the module should be part of the rig that every new instance starts with. This moves the fixed host parameters, so after the first release it would break the automation of existing projects.
+
+## Adding a complete amp
+
+An amp is two modules, so that effects fit into the loop between them:
+
+- The **preamp** has `ModuleCategory::Preamp`. Its `ModuleInfo` also gives `ampName`, the label of the complete amp, and `powerAmp`, the type id of the other half. The editor then offers the complete amp in its menu.
+- The **power amp** has `ModuleCategory::PowerAmp`.
+
+Scale the output of the preamp to about the level of a guitar and compensate for it in the power amp. `CleanAmp.cpp` and `HighGainAmp.cpp` show both halves. An amp without a loop can be a single module with `ModuleCategory::Amplifier`.
 
 ## Rules for modules
 

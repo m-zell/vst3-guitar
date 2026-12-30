@@ -18,7 +18,9 @@ enum class ModuleCategory
 {
     Utility,
     Effect,
-    Amplifier,
+    Amplifier, ///< Complete, without an effects loop.
+    Preamp,
+    PowerAmp,
     Cabinet
 };
 
@@ -28,6 +30,10 @@ struct ModuleInfo
     std::string typeId; ///< Stable identifier used in presets, for example "effect.overdrive".
     std::string name;   ///< Label shown to the user.
     ModuleCategory category = ModuleCategory::Effect;
+
+    // Only for a preamp that is one half of an amplifier. The connection between the halves is the effects loop
+    std::string ampName = {};  ///< Label of the complete amplifier.
+    std::string powerAmp = {}; ///< Type id of the other half.
 };
 
 /** A setting that is not a number, for example the path of a file. Editors build their controls from this list. */

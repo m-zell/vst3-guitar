@@ -34,7 +34,7 @@ public:
     [[nodiscard]] std::vector<std::string> save() const;
 
 private:
-    std::vector<std::string> slots; ///< Addresses such as "amp_a/treble", empty if never used.
+    std::vector<std::string> slots; ///< Addresses such as "preamp_a/treble", empty if never used.
     int pinned = 0;
 };
 

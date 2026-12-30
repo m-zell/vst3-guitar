@@ -20,7 +20,7 @@ constexpr const char* kUsage = R"(Usage: guitar_render [options]
   --in FILE               guitar signal as WAV
   --out FILE              result as WAV, 32 bit float
   --preset FILE           preset as JSON, otherwise the default rig
-  --set ADDRESS=VALUE     change a parameter, for example --set amp_a/volume=7
+  --set ADDRESS=VALUE     change a parameter, for example --set preamp_a/volume=7
   --ir NODE=FILE          load an impulse response into a cabinet
   --bus N                 output bus to write, 0 is the main bus
   --save-preset FILE      write the resulting preset

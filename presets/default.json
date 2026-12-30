@@ -37,19 +37,49 @@
         }
       },
       {
-        "id": "amp_a",
-        "type": "amp.american_clean",
-        "label": "Amp A",
+        "id": "preamp_a",
+        "type": "preamp.american_clean",
+        "label": "Preamp A",
         "bypassed": false,
         "parameters": {
           "bass": 4.0,
           "bright": 0.0,
-          "level": 0.0,
           "middle": 5.0,
           "oversampling": 1.0,
-          "presence": 5.0,
           "treble": 6.0,
           "volume": 4.0
+        }
+      },
+      {
+        "id": "chorus",
+        "type": "effect.chorus",
+        "bypassed": true,
+        "parameters": {
+          "depth": 40.0,
+          "mix": 40.0,
+          "rate": 0.800000011920929
+        }
+      },
+      {
+        "id": "flanger",
+        "type": "effect.flanger",
+        "bypassed": true,
+        "parameters": {
+          "depth": 60.0,
+          "feedback": 50.0,
+          "mix": 50.0,
+          "rate": 0.25
+        }
+      },
+      {
+        "id": "power_a",
+        "type": "power.american_clean",
+        "label": "Power A",
+        "bypassed": false,
+        "parameters": {
+          "level": 0.0,
+          "oversampling": 1.0,
+          "presence": 5.0
         }
       },
       {
@@ -83,9 +113,9 @@
         }
       },
       {
-        "id": "amp_b",
-        "type": "amp.modern_high_gain",
-        "label": "Amp B",
+        "id": "preamp_b",
+        "type": "preamp.modern_high_gain",
+        "label": "Preamp B",
         "bypassed": false,
         "parameters": {
           "bass": 4.0,
@@ -95,12 +125,21 @@
           "eq_750": 0.0,
           "eq_80": 0.0,
           "gain": 6.0,
-          "level": 0.0,
-          "master": 4.0,
           "middle": 5.0,
           "oversampling": 2.0,
-          "presence": 5.0,
           "treble": 6.0
+        }
+      },
+      {
+        "id": "power_b",
+        "type": "power.modern_high_gain",
+        "label": "Power B",
+        "bypassed": false,
+        "parameters": {
+          "level": 0.0,
+          "master": 4.0,
+          "oversampling": 1.0,
+          "presence": 5.0
         }
       },
       {
@@ -144,27 +183,6 @@
           "mute": 1.0,
           "pan": 0.0
         }
-      },
-      {
-        "id": "chorus",
-        "type": "effect.chorus",
-        "bypassed": true,
-        "parameters": {
-          "depth": 40.0,
-          "mix": 40.0,
-          "rate": 0.800000011920929
-        }
-      },
-      {
-        "id": "flanger",
-        "type": "effect.flanger",
-        "bypassed": true,
-        "parameters": {
-          "depth": 60.0,
-          "feedback": 50.0,
-          "mix": 50.0,
-          "rate": 0.25
-        }
       }
     ],
     "connections": [
@@ -178,42 +196,10 @@
       },
       {
         "from": "distortion",
-        "to": "amp_a"
+        "to": "preamp_a"
       },
       {
-        "from": "amp_a",
-        "to": "cab_a"
-      },
-      {
-        "from": "cab_a",
-        "to": "path_a"
-      },
-      {
-        "from": "path_a",
-        "to": "chorus"
-      },
-      {
-        "from": "distortion",
-        "to": "amp_b"
-      },
-      {
-        "from": "amp_b",
-        "to": "cab_b"
-      },
-      {
-        "from": "cab_b",
-        "to": "path_b"
-      },
-      {
-        "from": "path_b",
-        "to": "chorus"
-      },
-      {
-        "from": "distortion",
-        "to": "path_direct"
-      },
-      {
-        "from": "path_direct",
+        "from": "preamp_a",
         "to": "chorus"
       },
       {
@@ -222,6 +208,46 @@
       },
       {
         "from": "flanger",
+        "to": "power_a"
+      },
+      {
+        "from": "power_a",
+        "to": "cab_a"
+      },
+      {
+        "from": "cab_a",
+        "to": "path_a"
+      },
+      {
+        "from": "path_a",
+        "to": "output.main"
+      },
+      {
+        "from": "distortion",
+        "to": "preamp_b"
+      },
+      {
+        "from": "preamp_b",
+        "to": "power_b"
+      },
+      {
+        "from": "power_b",
+        "to": "cab_b"
+      },
+      {
+        "from": "cab_b",
+        "to": "path_b"
+      },
+      {
+        "from": "path_b",
+        "to": "output.main"
+      },
+      {
+        "from": "distortion",
+        "to": "path_direct"
+      },
+      {
+        "from": "path_direct",
         "to": "output.main"
       },
       {
@@ -237,86 +263,5 @@
         "to": "output.aux3"
       }
     ]
-  },
-  "host_slots": [
-    "tuner/enabled",
-    "tuner/mute",
-    "tuner/reference",
-    "overdrive/bypass",
-    "overdrive/drive",
-    "overdrive/tone",
-    "overdrive/level",
-    "overdrive/oversampling",
-    "distortion/bypass",
-    "distortion/gain",
-    "distortion/tight",
-    "distortion/low",
-    "distortion/mid",
-    "distortion/high",
-    "distortion/level",
-    "distortion/oversampling",
-    "amp_a/bypass",
-    "amp_a/volume",
-    "amp_a/treble",
-    "amp_a/middle",
-    "amp_a/bass",
-    "amp_a/presence",
-    "amp_a/bright",
-    "amp_a/level",
-    "amp_a/oversampling",
-    "cab_a/bypass",
-    "cab_a/enclosure",
-    "cab_a/source",
-    "cab_a/mic_on",
-    "cab_a/mic",
-    "cab_a/position",
-    "cab_a/distance",
-    "cab_a/level",
-    "path_a/bypass",
-    "path_a/level",
-    "path_a/pan",
-    "path_a/invert",
-    "path_a/mute",
-    "amp_b/bypass",
-    "amp_b/gain",
-    "amp_b/bass",
-    "amp_b/middle",
-    "amp_b/treble",
-    "amp_b/presence",
-    "amp_b/master",
-    "amp_b/eq_80",
-    "amp_b/eq_240",
-    "amp_b/eq_750",
-    "amp_b/eq_2200",
-    "amp_b/eq_6600",
-    "amp_b/level",
-    "amp_b/oversampling",
-    "cab_b/bypass",
-    "cab_b/enclosure",
-    "cab_b/source",
-    "cab_b/mic_on",
-    "cab_b/mic",
-    "cab_b/position",
-    "cab_b/distance",
-    "cab_b/level",
-    "path_b/bypass",
-    "path_b/level",
-    "path_b/pan",
-    "path_b/invert",
-    "path_b/mute",
-    "path_direct/bypass",
-    "path_direct/level",
-    "path_direct/pan",
-    "path_direct/invert",
-    "path_direct/mute",
-    "chorus/bypass",
-    "chorus/rate",
-    "chorus/depth",
-    "chorus/mix",
-    "flanger/bypass",
-    "flanger/rate",
-    "flanger/depth",
-    "flanger/feedback",
-    "flanger/mix"
-  ]
+  }
 }

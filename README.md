@@ -13,7 +13,7 @@ Modular guitar amp and effects plugin for Windows and macOS, as VST3 and Audio U
 - **Tuner** in front of everything, with mute
 - **Free routing:** effects in any order, two or more amps in parallel, each path with level, pan and phase invert, up to five stereo outputs. Latency differences between paths are compensated.
 - **Effects:** Overdrive, Heavy Distortion, [Swedish Chainsaw](docs/CHAINSAW.md), Chorus, Flanger
-- **Amps:** American Clean/Edge, Modern High-Gain
+- **Amps:** American Clean/Edge, Modern High-Gain. Each consists of a preamp and a power amp with an **effects loop** between them, and the halves of different amps can be combined.
 - **Cabinet & Microphone:** 1x10, 1x12, 2x12 and 4x12 or your own WAV impulse responses, exchanged while playing. Dynamic, condenser and ribbon microphones with position and distance.
 - **Oversampling** 1x, 2x or 4x for everything that distorts
 - **Presets** as readable JSON files with the whole rig
@@ -23,12 +23,15 @@ Modular guitar amp and effects plugin for Windows and macOS, as VST3 and Audio U
 | Action | How |
 |---|---|
 | Insert a module | Click a **+** between two blocks |
+| Put an effect into the loop of an amp | Click a **+** in the area marked *Loop*, between preamp and power amp |
 | Move a module | Drag its block onto another **+** |
 | Edit, bypass | Click the block, click its lamp. The lamp of a path strip mutes the path. |
 | Add a parallel path | *Add Parallel Path*, *Duplicate Path*, or drag the dot on the right side of a block to a later block |
 | Set level, pan and phase of a path | Click its path strip |
 | Replace, rename, remove, send to an auxiliary output | Buttons next to the name of the module, or right-click the block |
 | Enter a number, reset a knob | Click the number, double-click the knob |
+
+Chorus and Flanger are in the loop of the first amp by default. Effects can also be placed after the cabinet, like in a studio after the recording. The editor marks them with *Behind Speaker*.
 
 *Undo* and *Redo* only affect the routing, not the settings of the modules. The corner at the lower right scales the window.
 
@@ -76,7 +79,7 @@ ctest --test-dir build --output-on-failure
 `guitar_render` plays a WAV file through the engine without a host:
 
 ```sh
-guitar_render --in dry.wav --out wet.wav --preset presets/dual_amp.json --set amp_a/treble=7
+guitar_render --in dry.wav --out wet.wav --preset presets/dual_amp.json --set preamp_a/treble=7
 guitar_render --list
 ```
 

@@ -222,6 +222,81 @@ std::string replace(AudioGraph& graph, const ModuleRegistry& registry, std::stri
     return newId;
 }
 
+std::string completeAmp(AudioGraph& graph, const ModuleRegistry& registry, const std::string& preamp)
+{
+    const auto* node = graph.find(preamp);
+    const auto* type = node != nullptr ? registry.find(node->type) : nullptr;
+    const auto* power = type != nullptr ? registry.find(type->powerAmp) : nullptr;
+    if (power != nullptr)
+        (void)insertAfter(graph, preamp, *power);
+    return node != nullptr ? preamp : std::string();
+}
+
+std::string powerAmpOf(const AudioGraph& graph, const ModuleRegistry& registry, std::string_view preamp)
+{
+    std::set<std::string> seen;
+    std::vector<std::string> open{std::string(preamp)};
+    for (size_t i = 0; i < open.size(); ++i) // breadth first, so the nearest one wins
+        for (const auto& target : targetsOf(graph, open[i]))
+        {
+            const auto* node = graph.find(target);
+            const auto* type = node != nullptr ? registry.find(node->type) : nullptr;
+            if (type == nullptr || !seen.insert(target).second)
+                continue;
+            if (type->category == ModuleCategory::PowerAmp)
+                return target;
+            if (type->category != ModuleCategory::Cabinet && type->category != ModuleCategory::Preamp)
+                open.push_back(target);
+        }
+    return {};
+}
+
+std::vector<std::string> effectsLoopOf(const AudioGraph& graph, const ModuleRegistry& registry, std::string_view preamp)
+{
+    Ids result;
+    const auto power = powerAmpOf(graph, registry, preamp);
+    if (!power.empty())
+        for (const auto& node : graph.nodes())
+            if (node.id != preamp && node.id != power && reaches(graph, preamp, node.id) && reaches(graph, node.id, power))
+                result.push_back(node.id);
+    return result;
+}
+
+std::string loopAround(const AudioGraph& graph, const ModuleRegistry& registry, const GraphConnection& connection)
+{
+    for (const auto& node : graph.nodes())
+    {
+        const auto* type = registry.find(node.type);
+        if (type == nullptr || type->category != ModuleCategory::Preamp)
+            continue;
+        const auto power = powerAmpOf(graph, registry, node.id);
+        if (!power.empty() && reaches(graph, node.id, connection.from) && reaches(graph, connection.to, power))
+            return node.id;
+    }
+    return {};
+}
+
+std::string replaceAmp(AudioGraph& graph, const ModuleRegistry& registry, std::string_view preamp, const ModuleInfo& type)
+{
+    const auto oldPower = powerAmpOf(graph, registry, preamp);
+    const auto id = replace(graph, registry, preamp, type);
+    const auto* power = registry.find(type.powerAmp);
+    if (!id.empty() && !oldPower.empty() && power != nullptr)
+        (void)replace(graph, registry, oldPower, *power);
+    return id;
+}
+
+bool isBehindCabinet(const AudioGraph& graph, const ModuleRegistry& registry, std::string_view id)
+{
+    return std::any_of(graph.nodes().begin(), graph.nodes().end(),
+                       [&](const GraphNode& node)
+                       {
+                           const auto* type = registry.find(node.type);
+                           return node.id != id && type != nullptr && type->category == ModuleCategory::Cabinet &&
+                                  reaches(graph, node.id, id);
+                       });
+}
+
 bool remove(AudioGraph& graph, std::string_view id)
 {
     const std::string nodeId(id);
