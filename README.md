@@ -10,7 +10,7 @@ Modular guitar amp and effects plugin for Windows and macOS, as VST3 and Audio U
 
 - **Tuner** in front of everything, with mute
 - **Free routing:** effects in any order, two or more amps in parallel, each path with level, pan and phase invert, up to five stereo outputs. Latency differences between paths are compensated.
-- **Effects:** Overdrive, Heavy Distortion, Chorus, Flanger
+- **Effects:** Overdrive, Heavy Distortion, [Swedish Chainsaw](docs/CHAINSAW.md), Chorus, Flanger
 - **Amps:** American Clean/Edge, Modern High-Gain
 - **Cabinet & Microphone:** 1x10, 1x12, 2x12 and 4x12 or your own WAV impulse responses, exchanged while playing. Dynamic, condenser and ribbon microphones with position and distance.
 - **Oversampling** 1x, 2x or 4x for everything that distorts

@@ -2,6 +2,7 @@ add_executable(guitar_tests
     main.cpp
     CoreTests.cpp
     DspTests.cpp
+    ChainsawTests.cpp
     IrTests.cpp
     GraphTests.cpp
     EngineTests.cpp

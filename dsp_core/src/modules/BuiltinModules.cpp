@@ -1,5 +1,6 @@
 #include "Amplifiers.h"
 #include "Cabinet.h"
+#include "Chainsaw.h"
 #include "Distortion.h"
 #include "Modulation.h"
 #include "Overdrive.h"
@@ -14,6 +15,7 @@ void registerBuiltinModules(ModuleRegistry& registry)
 {
     registry.add<Overdrive>();
     registry.add<Distortion>();
+    registry.add<Chainsaw>();
     registry.add<Chorus>();
     registry.add<Flanger>();
     registry.add<CleanAmp>();

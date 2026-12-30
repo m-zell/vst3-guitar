@@ -49,7 +49,7 @@ TEST_CASE("the registry creates modules and refuses duplicates")
 {
     ModuleRegistry registry;
     registerBuiltinModules(registry);
-    CHECK(registry.modules().size() == 8);
+    CHECK(registry.modules().size() == 9);
     CHECK_FALSE(registry.add(ModuleInfo{"effect.chorus", "Another", ModuleCategory::Effect},
                              [](const ModuleContext&) { return nullptr; }));
 

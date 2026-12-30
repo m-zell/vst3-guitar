@@ -1,0 +1,85 @@
+{
+  "format": "vst3-guitar.preset",
+  "version": 1,
+  "name": "Swedish Death",
+  "tuner": {
+    "parameters": {
+      "enabled": 0.0,
+      "mute": 1.0,
+      "reference": 440.0
+    }
+  },
+  "graph": {
+    "nodes": [
+      {
+        "id": "chainsaw",
+        "type": "effect.chainsaw",
+        "bypassed": false,
+        "parameters": {
+          "distortion": 10.0,
+          "high": 10.0,
+          "level": 5.0,
+          "low": 10.0,
+          "oversampling": 2.0
+        }
+      },
+      {
+        "id": "amp",
+        "type": "amp.modern_high_gain",
+        "label": "Amp",
+        "bypassed": false,
+        "parameters": {
+          "bass": 5.0,
+          "eq_2200": 0.0,
+          "eq_240": 0.0,
+          "eq_6600": 0.0,
+          "eq_750": 0.0,
+          "eq_80": 0.0,
+          "gain": 2.0,
+          "level": 0.0,
+          "master": 4.0,
+          "middle": 6.0,
+          "oversampling": 2.0,
+          "presence": 4.0,
+          "treble": 5.0
+        }
+      },
+      {
+        "id": "cab",
+        "type": "cab.speaker",
+        "label": "Cabinet",
+        "bypassed": false,
+        "parameters": {
+          "distance": 4.0,
+          "enclosure": 3.0,
+          "level": 0.0,
+          "mic": 0.0,
+          "mic_on": 1.0,
+          "position": 35.0,
+          "source": 0.0
+        },
+        "properties": {
+          "ir_file": ""
+        }
+      }
+    ],
+    "connections": [
+      {
+        "from": "input",
+        "to": "chainsaw"
+      },
+      {
+        "from": "chainsaw",
+        "to": "amp"
+      },
+      {
+        "from": "amp",
+        "to": "cab"
+      },
+      {
+        "from": "cab",
+        "to": "output.main"
+      }
+    ]
+  }
+}
