@@ -41,7 +41,7 @@ def reference(signal, *options):
 path, render = (str(Path(name).resolve()) for name in sys.argv[1:])    # hosts on Windows want whole paths
 guitar = load_plugin(path)
 check(guitar.is_effect, "is an effect")
-check(guitar.amp_a_volume == 4 and guitar.cabinet_b_enclosure == "4x12", "starts with the default rig")
+check(guitar.preamp_a_volume == 4 and guitar.cabinet_b_enclosure == "4x12", "starts with the default rig")
 check("slot_160" in guitar.parameters, "offers all host slots")
 
 signal = pluck(110)
@@ -51,7 +51,7 @@ stereo = np.stack([signal, signal])
 def compare(plugin, what, *options):
     sound, expected = plugin(stereo, RATE, buffer_size=512, reset=True), reference(signal, *options)
     # The host may or may not remove the latency, so accept both
-    best = min(np.abs(sound[:, shift:shift + 40000] - expected[:, :40000]).max() for shift in (0, 81))
+    best = min(np.abs(sound[:, shift:shift + 40000] - expected[:, :40000]).max() for shift in (0, 108))
     check(np.abs(expected).max() > 0.02 and best < 1e-3, f"{what}, difference {best:.1e}")
 
 
@@ -59,13 +59,13 @@ compare(guitar, "sounds like the engine itself")
 
 guitar.path_a_mute = True
 guitar.path_b_mute = False
-guitar.amp_b_gain = 8
-settings = ("--set", "path_a/mute=1", "--set", "path_b/mute=0", "--set", "amp_b/gain=8")
+guitar.preamp_b_gain = 8
+settings = ("--set", "path_a/mute=1", "--set", "path_b/mute=0", "--set", "preamp_b/gain=8")
 compare(guitar, "follows its parameters", *settings)
 
 copy = load_plugin(path)
 copy.raw_state = guitar.raw_state
-check(abs(copy.amp_b_gain - 8) < 0.01 and copy.path_a_mute, "a project keeps all settings")
+check(abs(copy.preamp_b_gain - 8) < 0.01 and copy.path_a_mute, "a project keeps all settings")
 compare(copy, "sounds the same after loading a project", *settings)
 
 print(failures, "failed")

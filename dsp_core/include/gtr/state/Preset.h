@@ -27,11 +27,11 @@ Status presetFromJson(const std::string& text, Preset& result);
 Status savePresetFile(const std::string& path, const Preset& preset);
 Status loadPresetFile(const std::string& path, Preset& result);
 
-/** The rig a new instance starts with. It contains every built-in module:
+/** The rig a new instance starts with. Chorus and flanger are in the effects loop of amplifier A:
 
-    input > overdrive > distortion +> amp A > cabinet A > path A +> chorus > flanger > main output
-                                   +> amp B > cabinet B > path B +
-                                   +> direct path ---------------+
+    input > overdrive > distortion +> preamp A > chorus > flanger > power amp A > cabinet A > path A +> main output
+                                   +> preamp B > power amp B > cabinet B > path B -------------------+
+                                   +> direct path ---------------------------------------------------+
 
     Path A, path B and the unprocessed input also feed the auxiliary outputs 1 to 3. */
 Preset makeDefaultPreset();

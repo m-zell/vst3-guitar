@@ -101,16 +101,20 @@ private:
     [[nodiscard]] std::vector<double> shownValues() const;
     void arrange();
 
+    void drawEffectsLoop(IGraphics& graphics, const RoutingLayout::Block& preamp);
     void drawWire(IGraphics& graphics, const RoutingLayout::Wire& wire);
     void drawBlock(IGraphics& graphics, const RoutingLayout::Block& block);
     void drawPathValues(IGraphics& graphics, const std::string& id, const IRECT& area, const iplug::igraphics::IColor& color);
 
     // ---- Menus ----
     void addItem(iplug::igraphics::IPopupMenu& target, const std::string& text, Action action, bool isEnabled = true);
-    void addModuleItems(iplug::igraphics::IPopupMenu& target, const std::function<void(const gtr::ModuleInfo&)>& chosen,
-                        const gtr::ModuleInfo* without = nullptr);
-    void addSubmenu(const std::string& text, const std::function<void(const gtr::ModuleInfo&)>& chosen,
-                    const gtr::ModuleInfo* without = nullptr);
+    /** Receives the chosen type. A complete amp is given by its preamp and needs the matching power amp as well. */
+    using ModuleChosen = std::function<void(const gtr::ModuleInfo& type, bool isCompleteAmp)>;
+    [[nodiscard]] ModuleChosen inserting(std::function<std::string(gtr::AudioGraph&, const gtr::ModuleInfo&)> insert);
+    [[nodiscard]] ModuleChosen replacing(const std::string& id);
+    /** `old` is the module that will be replaced, if there is one. */
+    void addModuleItems(iplug::igraphics::IPopupMenu& target, const ModuleChosen& chosen, const gtr::ModuleInfo* old = nullptr);
+    void addSubmenu(const std::string& text, const ModuleChosen& chosen, const gtr::ModuleInfo* old = nullptr);
     void openMenu(const IRECT& area);
     void openPlusMenu(const RoutingLayout::Wire& wire);
     void openBlockMenu(const std::string& id, float x, float y);

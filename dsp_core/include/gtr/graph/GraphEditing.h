@@ -35,6 +35,22 @@ std::string insertAfter(AudioGraph& graph, std::string_view source, const Module
     unless it describes the old module. */
 std::string replace(AudioGraph& graph, const ModuleRegistry& registry, std::string_view id, const ModuleInfo& type);
 
+// An amplifier is a preamp and a power amp. Everything between them is in its effects loop.
+
+/** Puts the matching power amp directly behind a preamp and returns the id of the preamp. Does nothing if the module is
+    not a preamp. */
+std::string completeAmp(AudioGraph& graph, const ModuleRegistry& registry, const std::string& preamp);
+/** The first power amp behind a preamp, before any cabinet. Empty if there is none. */
+std::string powerAmpOf(const AudioGraph& graph, const ModuleRegistry& registry, std::string_view preamp);
+/** The modules in the effects loop of a preamp. */
+std::vector<std::string> effectsLoopOf(const AudioGraph& graph, const ModuleRegistry& registry, std::string_view preamp);
+/** The preamp in whose effects loop a connection lies, or an empty string. */
+std::string loopAround(const AudioGraph& graph, const ModuleRegistry& registry, const GraphConnection& connection);
+/** Exchanges a preamp together with its power amp. The effects loop stays. */
+std::string replaceAmp(AudioGraph& graph, const ModuleRegistry& registry, std::string_view preamp, const ModuleInfo& type);
+/** Whether the signal has already passed a cabinet when it arrives at a module or output. */
+bool isBehindCabinet(const AudioGraph& graph, const ModuleRegistry& registry, std::string_view id);
+
 /** Removes a module and closes the gap. If it was the last one of a parallel path, the path disappears instead of
     becoming an unprocessed connection. */
 bool remove(AudioGraph& graph, std::string_view id);

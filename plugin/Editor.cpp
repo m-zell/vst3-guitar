@@ -70,7 +70,7 @@ void GuitarPlugin::layOut(IGraphics* graphics)
 
 void GuitarPlugin::layOutHeader(IGraphics* graphics, const IRECT& area)
 {
-    graphics->AttachControl(new ITextControl(area.GetFromLeft(120), PLUG_NAME, theme::font(24, theme::text, EAlign::Near)));
+    graphics->AttachControl(new ITextControl(area.GetFromLeft(300), PLUG_NAME, theme::font(24, theme::text, EAlign::Near)));
     headerTuner = new TunerDisplay(area.GetCentredInside(330, area.H()));
     graphics->AttachControl(headerTuner);
 

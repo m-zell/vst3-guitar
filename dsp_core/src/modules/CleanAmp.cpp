@@ -3,49 +3,44 @@
 namespace gtr
 {
 
-const ModuleInfo& CleanAmp::moduleInfo()
+// ================= Preamp =================
+
+const ModuleInfo& CleanPreamp::moduleInfo()
 {
-    static const ModuleInfo info{"amp.american_clean", "American Clean/Edge", ModuleCategory::Amplifier};
+    static const ModuleInfo info{"preamp.american_clean", "American Preamp", ModuleCategory::Preamp, "American Clean/Edge",
+                                 "power.american_clean"};
     return info;
 }
 
-CleanAmp::CleanAmp(const ModuleContext&)
+CleanPreamp::CleanPreamp(const ModuleContext&)
     : ModuleBase(moduleInfo()), volume(add(ParameterInfo::continuous("volume", "Volume", 0, 10, 4))),
       treble(add(ParameterInfo::continuous("treble", "Treble", 0, 10, 6))),
       middle(add(ParameterInfo::continuous("middle", "Middle", 0, 10, 5))),
       bass(add(ParameterInfo::continuous("bass", "Bass", 0, 10, 4))),
-      presence(add(ParameterInfo::continuous("presence", "Presence", 0, 10, 5))),
-      bright(add(ParameterInfo::toggle("bright", "Bright", false))),
-      level(add(ParameterInfo::continuous("level", "Output Level", -30, 12, 0, "dB"))),
-      oversampling(add(Oversampler::parameter(1)))
+      bright(add(ParameterInfo::toggle("bright", "Bright", false))), oversampling(add(Oversampler::parameter(1)))
 {
 }
 
-void CleanAmp::prepare(double newSampleRate, int maxBlockSize)
+void CleanPreamp::prepare(double newSampleRate, int maxBlockSize)
 {
     sampleRate = newSampleRate;
     oversampler.prepare(maxBlockSize);
     volumeGain.prepare(sampleRate, 0.02);
-    output.prepare(sampleRate, 0.02);
     reset();
 }
 
-void CleanAmp::reset() noexcept
+void CleanPreamp::reset() noexcept
 {
     oversampler.reset();
     input.reset();
     recovery.reset();
     toneStack.reset();
-    for (auto* filter : {&brightCap, &presenceShelf, &transformerLow})
-        filter->reset();
-    transformerHigh.reset();
-    power.reset();
+    brightCap.reset();
     preparedFactor = 0;
     volumeGain.restart();
-    output.restart();
 }
 
-void CleanAmp::updateFilters(double raisedRate) noexcept
+void CleanPreamp::updateFilters(double raisedRate) noexcept
 {
     // All of these must run, so no short-circuiting operators
     bool stackMoved = trebleValue.advance(treble.get() * 0.1f);
@@ -59,12 +54,9 @@ void CleanAmp::updateFilters(double raisedRate) noexcept
     brightMoved |= brightValue.advance(bright.get() ? 1.0f : 0.0f);
     if (brightMoved)
         brightCap.set(BiquadCoefficients::highShelf(raisedRate, 2200, 9.0 * brightValue.value() * (1.0 - volumeValue.value())));
-
-    if (presenceValue.advance(presence.get()))
-        presenceShelf.set(BiquadCoefficients::highShelf(raisedRate, 3500, 1.4 * presenceValue.value() - 5.0));
 }
 
-void CleanAmp::process(AudioBuffer& buffer) noexcept
+void CleanPreamp::process(AudioBuffer& buffer) noexcept
 {
     const auto factor = Oversampler::factorFromIndex(oversampling.get());
     const auto raisedRate = sampleRate * factor;
@@ -73,16 +65,12 @@ void CleanAmp::process(AudioBuffer& buffer) noexcept
         preparedFactor = factor;
         input.set(raisedRate, {.gain = 1.6f, .bias = 0.1f, .lowCut = 25, .highCut = 16000});
         recovery.set(raisedRate, {.gain = 1.0f, .bias = 0.15f, .lowCut = 30, .highCut = 14000});
-        transformerLow.set(BiquadCoefficients::highPass(raisedRate, 55, 0.8));
-        transformerHigh.setCutoff(raisedRate, 11000);
-        power.set(raisedRate, 0.22f);
-        for (auto* value : {&volumeValue, &trebleValue, &middleValue, &bassValue, &presenceValue, &brightValue})
+        for (auto* value : {&volumeValue, &trebleValue, &middleValue, &bassValue, &brightValue})
             value->invalidate();
     }
     updateFilters(raisedRate);
 
     volumeGain.setTarget(44.0f * audioTaper(volume.get() * 0.1f)); // makes up for the loss in the tone stack
-    output.setTarget(0.6f * decibelsToGain(level.get()));
 
     oversampler.process(buffer, factor,
                         [&](AudioBuffer& signal) noexcept
@@ -95,11 +83,73 @@ void CleanAmp::process(AudioBuffer& buffer) noexcept
                                     auto& sample = signal.channel(channel)[i];
                                     auto x = toneStack.process(channel, input.process(channel, sample));
                                     x = recovery.process(channel, amount * brightCap.process(channel, x));
-                                    x = power.process(channel, 1.2f * x);
+                                    sample = x;
+                                }
+                            }
+                        });
+}
+
+// ================= Power amp =================
+
+const ModuleInfo& CleanPowerAmp::moduleInfo()
+{
+    static const ModuleInfo info{"power.american_clean", "American Power Amp", ModuleCategory::PowerAmp};
+    return info;
+}
+
+CleanPowerAmp::CleanPowerAmp(const ModuleContext&)
+    : ModuleBase(moduleInfo()), presence(add(ParameterInfo::continuous("presence", "Presence", 0, 10, 5))),
+      level(add(ParameterInfo::continuous("level", "Output Level", -30, 12, 0, "dB"))),
+      oversampling(add(Oversampler::parameter(1)))
+{
+}
+
+void CleanPowerAmp::prepare(double newSampleRate, int maxBlockSize)
+{
+    sampleRate = newSampleRate;
+    oversampler.prepare(maxBlockSize);
+    output.prepare(sampleRate, 0.02);
+    reset();
+}
+
+void CleanPowerAmp::reset() noexcept
+{
+    oversampler.reset();
+    presenceShelf.reset();
+    transformerLow.reset();
+    transformerHigh.reset();
+    power.reset();
+    preparedFactor = 0;
+    output.restart();
+}
+
+void CleanPowerAmp::process(AudioBuffer& buffer) noexcept
+{
+    const auto factor = Oversampler::factorFromIndex(oversampling.get());
+    const auto raisedRate = sampleRate * factor;
+    if (factor != preparedFactor)
+    {
+        preparedFactor = factor;
+        transformerLow.set(BiquadCoefficients::highPass(raisedRate, 55, 0.8));
+        transformerHigh.setCutoff(raisedRate, 11000);
+        power.set(raisedRate, 0.22f);
+        presenceValue.invalidate();
+    }
+    if (presenceValue.advance(presence.get()))
+        presenceShelf.set(BiquadCoefficients::highShelf(raisedRate, 3500, 1.4 * presenceValue.value() - 5.0));
+    output.setTarget(0.6f * decibelsToGain(level.get()));
+
+    oversampler.process(buffer, factor,
+                        [&](AudioBuffer& signal) noexcept
+                        {
+                            for (int channel = 0; channel < kNumChannels; ++channel)
+                                for (int i = 0; i < signal.numFrames(); ++i)
+                                {
+                                    auto& sample = signal.channel(channel)[i];
+                                    auto x = power.process(channel, 1.2f * sample);
                                     x = transformerLow.process(channel, transformerHigh.lowPass(channel, x));
                                     sample = presenceShelf.process(channel, x);
                                 }
-                            }
                         });
 
     for (int i = 0; i < buffer.numFrames(); ++i)

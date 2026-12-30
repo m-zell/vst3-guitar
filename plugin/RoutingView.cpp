@@ -230,6 +230,10 @@ void RoutingView::Draw(IGraphics& graphics)
         for (auto x = mRECT.L + 14; x < mRECT.R; x += 20)
             graphics.FillRect(theme::grid, IRECT(x, y, x + 1.5f, y + 1.5f));
 
+    for (const auto& block : layout.blocks)
+        if (const auto* type = typeOf(block.id); type != nullptr && type->category == gtr::ModuleCategory::Preamp)
+            drawEffectsLoop(graphics, block);
+
     // Silent wires first, so that they never cover one that carries sound
     const auto carriesSound = [this](const RoutingLayout::Wire& wire)
     { return layout.find(wire.connection.from)->audible && layout.find(wire.connection.to)->audible; };
@@ -283,6 +287,26 @@ void RoutingView::Draw(IGraphics& graphics)
             theme::outline,
             IRECT::MakeXYWH(mRECT.R - 6, mRECT.T + scroll.y / size.y * mRECT.H(), 4, mRECT.H() / size.y * mRECT.H()), 2);
     graphics.PathClipRegion();
+}
+
+void RoutingView::drawEffectsLoop(IGraphics& graphics, const RoutingLayout::Block& preamp)
+{
+    const auto* power = layout.find(editing::powerAmpOf(graph, host.modules(), preamp.id));
+    if (power == nullptr)
+        return;
+    const auto start = blockArea(preamp), end = blockArea(*power);
+    auto area = IRECT(start.R, std::min(start.T, end.T), end.L, std::max(start.B, end.B));
+    for (const auto& id : editing::effectsLoopOf(graph, host.modules(), preamp.id))
+        if (const auto* block = layout.find(id))
+        {
+            area.T = std::min(area.T, blockArea(*block).T);
+            area.B = std::max(area.B, blockArea(*block).B);
+        }
+    area = area.GetVPadded(6);
+    graphics.FillRect(theme::loopFill, area);
+    graphics.DrawLine(theme::loopFrame, area.L, area.T, area.R, area.T);
+    graphics.DrawLine(theme::loopFrame, area.L, area.B, area.R, area.B);
+    graphics.DrawText(theme::font(11, theme::accent), "LOOP", IRECT(start.R, start.MH() + 10, start.R + kGap, start.MH() + 24));
 }
 
 void RoutingView::drawWire(IGraphics& graphics, const RoutingLayout::Wire& wire)
@@ -378,6 +402,11 @@ void RoutingView::drawBlock(IGraphics& graphics, const RoutingLayout::Block& blo
     }
     if (hasValues)
         drawPathValues(graphics, block.id, texts.GetFromBottom(15), theme::dimmed);
+
+    // Unusual for a guitar rig, but useful for effects that a studio would add to the recorded sound
+    if (type != nullptr && type->category == gtr::ModuleCategory::Effect &&
+        editing::isBehindCabinet(graph, host.modules(), block.id))
+        graphics.DrawText(theme::font(10.5f, theme::dimmed), "BEHIND SPEAKER", area.GetFromTop(14).GetVShifted(-15));
 
     // Sends to the auxiliary outputs
     std::string sends;
@@ -537,30 +566,66 @@ void RoutingView::addItem(IPopupMenu& target, const std::string& text, Action ac
     actions.push_back(std::move(action));
 }
 
-void RoutingView::addModuleItems(IPopupMenu& target, const std::function<void(const gtr::ModuleInfo&)>& chosen,
-                                 const gtr::ModuleInfo* without)
+void RoutingView::addModuleItems(IPopupMenu& target, const ModuleChosen& chosen, const gtr::ModuleInfo* old)
 {
     using enum gtr::ModuleCategory;
     const auto all = host.modules().modules();
-    for (const auto category : {Effect, Amplifier, Cabinet, Utility})
+    for (const auto category : {Effect, Amplifier, Preamp, PowerAmp, Cabinet, Utility})
     {
         auto isFirst = true;
-        for (const auto& type : all)
+        const auto add = [&](const std::string& name, const gtr::ModuleInfo& type, bool isCompleteAmp)
         {
-            if (type.category != category || (without != nullptr && type.typeId == without->typeId))
-                continue;
             if (std::exchange(isFirst, false))
                 target.AddItem(theme::categoryName(category), -1, IPopupMenu::Item::kTitle);
-            addItem(target, type.name, [chosen, type] { chosen(type); });
+            addItem(target, name, [chosen, type, isCompleteAmp] { chosen(type, isCompleteAmp); });
+        };
+        for (const auto& type : all)
+        {
+            if (old != nullptr && old->typeId == type.typeId)
+                continue;
+            if (type.category == category)
+                add(type.name, type, false);
+            // Preamp and power amp in one step, but not in place of a power amp alone
+            if (category == Amplifier && !type.powerAmp.empty() && (old == nullptr || old->category != PowerAmp))
+                add(type.ampName, type, true);
         }
     }
 }
 
-void RoutingView::addSubmenu(const std::string& text, const std::function<void(const gtr::ModuleInfo&)>& chosen,
-                             const gtr::ModuleInfo* without)
+RoutingView::ModuleChosen RoutingView::inserting(std::function<std::string(AudioGraph&, const gtr::ModuleInfo&)> insert)
+{
+    return [this, insert = std::move(insert)](const gtr::ModuleInfo& type, bool isCompleteAmp)
+    {
+        host.changeRouting(
+            [&](AudioGraph& changed)
+            {
+                const auto id = insert(changed, type);
+                return isCompleteAmp && !id.empty() ? editing::completeAmp(changed, host.modules(), id) : id;
+            });
+    };
+}
+
+RoutingView::ModuleChosen RoutingView::replacing(const std::string& id)
+{
+    const auto* oldType = typeOf(id);
+    const auto isPreamp = oldType != nullptr && oldType->category == gtr::ModuleCategory::Preamp;
+    return [this, id, isPreamp](const gtr::ModuleInfo& type, bool isCompleteAmp)
+    {
+        host.changeRouting(
+            [&](AudioGraph& changed)
+            {
+                if (isCompleteAmp && isPreamp)
+                    return editing::replaceAmp(changed, host.modules(), id, type);
+                const auto newId = editing::replace(changed, host.modules(), id, type);
+                return isCompleteAmp ? editing::completeAmp(changed, host.modules(), newId) : newId;
+            });
+    };
+}
+
+void RoutingView::addSubmenu(const std::string& text, const ModuleChosen& chosen, const gtr::ModuleInfo* old)
 {
     auto* submenu = new IPopupMenu(); // the menu deletes it
-    addModuleItems(*submenu, chosen, without);
+    addModuleItems(*submenu, chosen, old);
     menu.AddItem(text.c_str(), submenu);
 }
 
@@ -585,8 +650,12 @@ void RoutingView::openPlusMenu(const RoutingLayout::Wire& wire)
     menu.Clear();
     actions.clear();
     const auto connection = wire.connection;
-    addModuleItems(menu, [this, connection](const gtr::ModuleInfo& type)
-                   { host.changeRouting([&](AudioGraph& changed) { return editing::insertInto(changed, connection, type); }); });
+    if (const auto preamp = editing::loopAround(graph, host.modules(), connection); !preamp.empty())
+        menu.AddItem(("Effects loop of " + titleOf(preamp)).c_str(), -1, IPopupMenu::Item::kTitle);
+    else if (editing::isBehindCabinet(graph, host.modules(), connection.to))
+        menu.AddItem("Behind the speaker, as in a studio", -1, IPopupMenu::Item::kTitle);
+    addModuleItems(menu, inserting([connection](AudioGraph& changed, const gtr::ModuleInfo& type)
+                                   { return editing::insertInto(changed, connection, type); }));
     menu.AddSeparator();
     addItem(
         menu, "Remove this connection",
@@ -604,10 +673,7 @@ void RoutingView::openReplaceMenu(const std::string& nodeId, const IRECT& area)
 {
     menu.Clear();
     actions.clear();
-    addModuleItems(
-        menu, [this, nodeId](const gtr::ModuleInfo& type)
-        { host.changeRouting([&](AudioGraph& changed) { return editing::replace(changed, host.modules(), nodeId, type); }); },
-        typeOf(nodeId));
+    addModuleItems(menu, replacing(nodeId), typeOf(nodeId));
     openMenu(area);
 }
 
@@ -624,17 +690,14 @@ void RoutingView::openBlockMenu(const std::string& id, float x, float y)
         host.select(id);
         addItem(menu, isPath(id) ? (isActive(id) ? "Mute" : "Unmute") : (isActive(id) ? "Bypass" : "Switch On"),
                 [this, id] { host.toggle(lampAddress(id)); });
-        addSubmenu(
-            "Replace With", [this, id](const gtr::ModuleInfo& type)
-            { host.changeRouting([&](AudioGraph& changed) { return editing::replace(changed, host.modules(), id, type); }); },
-            typeOf(id));
+        addSubmenu("Replace With", replacing(id), typeOf(id));
     }
     if (id != AudioGraph::kInput)
-        addSubmenu("Insert Before", [this, id](const gtr::ModuleInfo& type)
-                   { host.changeRouting([&](AudioGraph& changed) { return editing::insertBefore(changed, id, type); }); });
+        addSubmenu("Insert Before", inserting([id](AudioGraph& changed, const gtr::ModuleInfo& type)
+                                              { return editing::insertBefore(changed, id, type); }));
     if (id != AudioGraph::kMainOutput)
-        addSubmenu("Insert After", [this, id](const gtr::ModuleInfo& type)
-                   { host.changeRouting([&](AudioGraph& changed) { return editing::insertAfter(changed, id, type); }); });
+        addSubmenu("Insert After", inserting([id](AudioGraph& changed, const gtr::ModuleInfo& type)
+                                             { return editing::insertAfter(changed, id, type); }));
     if (isModule)
     {
         const auto inPath = editing::isInParallelPath(graph, id);

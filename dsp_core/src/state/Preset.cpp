@@ -133,21 +133,22 @@ Preset makeDefaultPreset()
 
     graph.addNode("overdrive", "effect.overdrive").bypassed = true;
     graph.addNode("distortion", "effect.distortion").bypassed = true;
-    graph.addNode("amp_a", "amp.american_clean", "Amp A");
+    graph.addNode("preamp_a", "preamp.american_clean", "Preamp A");
+    graph.addNode("chorus", "effect.chorus").bypassed = true;
+    graph.addNode("flanger", "effect.flanger").bypassed = true;
+    graph.addNode("power_a", "power.american_clean", "Power A");
     graph.addNode("cab_a", "cab.speaker", "Cabinet A");
     graph.addNode("path_a", "utility.path", "Path A");
-    graph.addNode("amp_b", "amp.modern_high_gain", "Amp B");
+    graph.addNode("preamp_b", "preamp.modern_high_gain", "Preamp B");
+    graph.addNode("power_b", "power.modern_high_gain", "Power B");
     graph.addNode("cab_b", "cab.speaker", "Cabinet B").state.parameters["enclosure"] = 3; // 4x12
     graph.addNode("path_b", "utility.path", "Path B").state.parameters["mute"] = 1;
     graph.addNode("path_direct", "utility.path", "Direct Path").state.parameters["mute"] = 1;
-    graph.addNode("chorus", "effect.chorus").bypassed = true;
-    graph.addNode("flanger", "effect.flanger").bypassed = true;
 
     graph.connectChain({AudioGraph::kInput, "overdrive", "distortion"});
-    graph.connectChain({"distortion", "amp_a", "cab_a", "path_a", "chorus"});
-    graph.connectChain({"distortion", "amp_b", "cab_b", "path_b", "chorus"});
-    graph.connectChain({"distortion", "path_direct", "chorus"});
-    graph.connectChain({"chorus", "flanger", AudioGraph::kMainOutput});
+    graph.connectChain({"distortion", "preamp_a", "chorus", "flanger", "power_a", "cab_a", "path_a", AudioGraph::kMainOutput});
+    graph.connectChain({"distortion", "preamp_b", "power_b", "cab_b", "path_b", AudioGraph::kMainOutput});
+    graph.connectChain({"distortion", "path_direct", AudioGraph::kMainOutput});
     graph.connect("path_a", AudioGraph::outputId(1));
     graph.connect("path_b", AudioGraph::outputId(2));
     graph.connect(AudioGraph::kInput, AudioGraph::outputId(3));

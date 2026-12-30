@@ -10,7 +10,7 @@
     What the controls of the editor may ask of the plugin.
 
     Controls never keep pointers into the engine, because a change of the routing replaces its modules. They copy what
-    they show and use addresses such as "amp_a/treble" for the rest.
+    they show and use addresses such as "preamp_a/treble" for the rest.
 */
 class EditorHost
 {

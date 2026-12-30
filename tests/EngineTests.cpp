@@ -36,8 +36,8 @@ TEST_CASE("the default rig plays at a sensible level and knows its latency")
 {
     Engine engine(builtinRegistry());
     engine.prepare(48000);
-    CHECK(engine.graph().nodes().size() == 11);
-    CHECK(engine.latencySamples() == 81); // overdrive, distortion and amplifier, 27 samples each
+    CHECK(engine.graph().nodes().size() == 13);
+    CHECK(engine.latencySamples() == 108); // overdrive, distortion, preamp and power amp, 27 samples each
 
     const auto input = pluck(110, 48000, 24000);
     const auto clean = toDb(rms(play(engine, input)) / rms(input));
@@ -184,10 +184,10 @@ TEST_CASE("presets restore graph, parameters, tuner, file paths and host slots")
     Engine engine(builtinRegistry());
     auto graph = engine.graph();
     graph.addNode("od2", "effect.overdrive", "Second Overdrive").state.parameters["drive"] = 7.5;
-    CHECK(graph.insertBetween("distortion", "amp_b", "od2"));
+    CHECK(graph.insertBetween("distortion", "preamp_b", "od2"));
     graph.find("cab_b")->state.properties["ir_file"] = "/some/where/\xC3\xA4.wav";
     REQUIRE(engine.setGraph(graph));
-    engine.findParameter("amp_a/treble")->setValue(8.25);
+    engine.findParameter("preamp_a/treble")->setValue(8.25);
     engine.findParameter("chorus/bypass")->setValue(0);
     engine.findParameter("tuner/reference")->setValue(432);
 
@@ -200,7 +200,7 @@ TEST_CASE("presets restore graph, parameters, tuner, file paths and host slots")
     Engine other(builtinRegistry());
     REQUIRE(other.loadPreset(loaded));
     CHECK(presetToJson(other.savePreset("My Rig")) == presetToJson(engine.savePreset("My Rig")));
-    CHECK(other.findParameter("amp_a/treble")->value() == 8.25f);
+    CHECK(other.findParameter("preamp_a/treble")->value() == 8.25f);
     CHECK(other.findParameter("od2/drive")->value() == 7.5f);
     CHECK(other.findParameter("tuner/reference")->value() == 432);
     CHECK(other.graph().connections() == engine.graph().connections());
@@ -261,14 +261,14 @@ TEST_CASE("host values arrive while playing and while stopped")
     };
     CHECK(slotOf("tuner/enabled") == 0);
 
-    engine.setHostValue(slotOf("amp_a/volume"), 1.0);
+    engine.setHostValue(slotOf("preamp_a/volume"), 1.0);
     engine.housekeeping();
-    CHECK(engine.findParameter("amp_a/volume")->value() == 10);
+    CHECK(engine.findParameter("preamp_a/volume")->value() == 10);
 
     engine.prepare(48000);
-    engine.setHostValue(slotOf("amp_a/volume"), 0.5);
+    engine.setHostValue(slotOf("preamp_a/volume"), 0.5);
     play(engine, Signal(64, 0.0f));
-    CHECK(engine.findParameter("amp_a/volume")->value() == 5);
+    CHECK(engine.findParameter("preamp_a/volume")->value() == 5);
 }
 
 TEST_CASE("audio, main thread and loader work at the same time")

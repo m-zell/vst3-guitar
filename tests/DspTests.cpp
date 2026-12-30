@@ -244,14 +244,19 @@ TEST_CASE("the distorting modules distort and the clean amp has headroom")
         const auto module = builtinRegistry().create(type, {loader});
         module->parameters().find(control)->setValue(value);
         module->prepare(48000, 64);
-        const auto output = run(*module, sine(440, 0.1, 48000, 24000));
+        auto output = run(*module, sine(440, 0.1, 48000, 24000));
+        if (const auto power = builtinRegistry().create(module->info().powerAmp, {loader}))
+        {
+            power->prepare(48000, 64);
+            output = run(*power, output);
+        }
         return toDb(amplitudeAt(output, 1320, 48000, 4800) / amplitudeAt(output, 440, 48000, 4800));
     };
     CHECK(thirdHarmonic("effect.overdrive", "drive", 8) > -25);
     CHECK(thirdHarmonic("effect.distortion", "gain", 6) > -20);
-    CHECK(thirdHarmonic("amp.modern_high_gain", "gain", 6) > -25);
-    CHECK(thirdHarmonic("amp.american_clean", "volume", 3) < -40);
-    CHECK(thirdHarmonic("amp.american_clean", "volume", 10) > -25);
+    CHECK(thirdHarmonic("preamp.modern_high_gain", "gain", 6) > -25);
+    CHECK(thirdHarmonic("preamp.american_clean", "volume", 3) < -40);
+    CHECK(thirdHarmonic("preamp.american_clean", "volume", 10) > -25);
 }
 
 TEST_CASE("chorus and flanger are transparent when dry, the flanger combs with either polarity")

@@ -18,8 +18,10 @@ void registerBuiltinModules(ModuleRegistry& registry)
     registry.add<Chainsaw>();
     registry.add<Chorus>();
     registry.add<Flanger>();
-    registry.add<CleanAmp>();
-    registry.add<HighGainAmp>();
+    registry.add<CleanPreamp>();
+    registry.add<CleanPowerAmp>();
+    registry.add<HighGainPreamp>();
+    registry.add<HighGainPowerAmp>();
     registry.add<Cabinet>();
     registry.add<PathStrip>();
 }
