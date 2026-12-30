@@ -15,7 +15,7 @@
 - **Effects:** Noise Gate, Overdrive, Heavy Distortion, [Swedish Chainsaw](docs/CHAINSAW.md), Chorus, Flanger
 - **Amps:** American Clean/Edge, Modern High-Gain. Each consists of a preamp and a power amp with an **effects loop** between them, and the halves of different amps can be combined.
 - **Cabinet & Microphone:** 1x10, 1x12, 2x12 and 4x12 or your own WAV impulse responses, exchanged while playing. Dynamic, condenser and ribbon microphones with position and distance.
-- **Oversampling** 1x, 2x or 4x for everything that distorts
+- **Oversampling** for everything that distorts. *Auto* picks the factor from the sample rate of the project, 1x, 2x and 4x set it by hand
 - **Templates** for quick changes while playing, without a gap: *Morning Glass* (clean), *Velvet Ember* (warm overdrive), *Black Anvil* (high gain with noise gate) and *Comet Trail* (lead, about 3 dB louder)
 - **Presets** as readable JSON files with the whole rig
 

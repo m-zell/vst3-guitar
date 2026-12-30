@@ -109,9 +109,19 @@ void Oversampler::HalfBand<NumTaps>::down(const AudioBuffer& input, const AudioB
     }
 }
 
-ParameterInfo Oversampler::parameter(int defaultIndex)
+ParameterInfo Oversampler::parameter()
 {
-    return ParameterInfo::choice("oversampling", "Oversampling", {"1x", "2x", "4x"}, defaultIndex);
+    return ParameterInfo::choice("oversampling", "Oversampling", {"1x", "2x", "4x", "Auto"}, 3);
+}
+
+int Oversampler::factorFor(int index, int standardFactor, double sampleRate) noexcept
+{
+    if (index < 3)
+        return 1 << index;
+    int factor = 1;
+    while (factor < kMaxFactor && sampleRate * factor < 44100.0 * standardFactor)
+        factor *= 2;
+    return factor;
 }
 
 Oversampler::Oversampler() : outer(7.0), inner(5.5) {}

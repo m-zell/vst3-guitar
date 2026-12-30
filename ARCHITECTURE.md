@@ -101,6 +101,14 @@ Modules whose id and type stay the same survive a change of the graph, so a dela
 
 **Latency:** at every sum the player delays the faster paths, and at the end it aligns all outputs. A bypassed module is replaced by a delay of the same length. This keeps parallel amps in phase, whatever is switched on. The oversampler has the same latency for every factor (27 samples), and the convolver has none. The default rig reports 108 samples.
 
+**Oversampling:** every distorting module names the factor it needs at 44.1 and 48 kHz. *Auto* takes the smallest factor that reaches the same internal rate, because that rate decides how much aliasing becomes audible:
+
+| Project | Clean amp, high-gain power amp | Overdrive, Heavy Distortion, Swedish Chainsaw, high-gain preamp |
+|---|---|---|
+| 44.1 or 48 kHz | 2x | 4x |
+| 88.2 or 96 kHz | 1x | 2x |
+| 176.4 or 192 kHz | 1x | 1x |
+
 ## Parameters
 
 A module describes each parameter once: id, label, unit, range and scale. Host, editor, presets and `guitar_render` use this description. The address of a parameter is `node/parameter`, for example `preamp_a/treble`.

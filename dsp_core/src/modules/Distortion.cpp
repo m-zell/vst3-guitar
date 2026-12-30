@@ -30,7 +30,7 @@ Distortion::Distortion(const ModuleContext&)
       low(add(ParameterInfo::continuous("low", "Low", -15, 15, 0, "dB"))),
       mid(add(ParameterInfo::continuous("mid", "Mid", -15, 15, 0, "dB"))),
       high(add(ParameterInfo::continuous("high", "High", -15, 15, 0, "dB"))),
-      level(add(ParameterInfo::continuous("level", "Level", -40, 6, -12, "dB"))), oversampling(add(Oversampler::parameter(2)))
+      level(add(ParameterInfo::continuous("level", "Level", -40, 6, -12, "dB"))), oversampling(add(Oversampler::parameter()))
 {
 }
 
@@ -58,7 +58,7 @@ void Distortion::reset() noexcept
 
 void Distortion::process(AudioBuffer& buffer) noexcept
 {
-    const auto factor = Oversampler::factorFromIndex(oversampling.get());
+    const auto factor = Oversampler::factorFor(oversampling.get(), 4, sampleRate);
     const auto raisedRate = sampleRate * factor;
 
     drive.setTarget(decibelsToGain(6.0f + 4.0f * gain.get())); // 6 to 46 dB in front of the first stage

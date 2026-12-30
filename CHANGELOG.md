@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Oversampling has the new setting Auto, which is the default. It picks the factor from the sample rate of the project: at 96 kHz the distorting modules sound as clean as at 48 kHz and need half the factor. Overdrive now uses 4x at 48 kHz instead of 2x. Presets and projects with 1x, 2x or 4x keep their setting. Host automation of this parameter needs to be drawn again, because it now has four steps
 - Four built-in templates in a row at the top of the editor, from clean to lead: Morning Glass, Velvet Ember, Black Anvil and Comet Trail. They switch without a gap while playing, and *Undo* brings back the previous rig with all its settings
 - New effect Noise Gate. It listens to the clean guitar wherever it is placed, also in the effects loop. The default rig has one in front of the effects (off) and one in the loop of the high-gain amp (on). Threshold, attack, hold, release and reduction can be changed while playing
 - Graphical editor: the signal flow is shown as blocks. Modules can be inserted, moved, replaced, renamed and removed, parallel paths added and copied, with undo and redo

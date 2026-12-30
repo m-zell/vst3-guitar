@@ -17,7 +17,7 @@ CleanPreamp::CleanPreamp(const ModuleContext&)
       treble(add(ParameterInfo::continuous("treble", "Treble", 0, 10, 6))),
       middle(add(ParameterInfo::continuous("middle", "Middle", 0, 10, 5))),
       bass(add(ParameterInfo::continuous("bass", "Bass", 0, 10, 4))),
-      bright(add(ParameterInfo::toggle("bright", "Bright", false))), oversampling(add(Oversampler::parameter(1)))
+      bright(add(ParameterInfo::toggle("bright", "Bright", false))), oversampling(add(Oversampler::parameter()))
 {
 }
 
@@ -58,7 +58,7 @@ void CleanPreamp::updateFilters(double raisedRate) noexcept
 
 void CleanPreamp::process(AudioBuffer& buffer) noexcept
 {
-    const auto factor = Oversampler::factorFromIndex(oversampling.get());
+    const auto factor = Oversampler::factorFor(oversampling.get(), 2, sampleRate);
     const auto raisedRate = sampleRate * factor;
     if (factor != preparedFactor)
     {
@@ -100,7 +100,7 @@ const ModuleInfo& CleanPowerAmp::moduleInfo()
 CleanPowerAmp::CleanPowerAmp(const ModuleContext&)
     : ModuleBase(moduleInfo()), presence(add(ParameterInfo::continuous("presence", "Presence", 0, 10, 5))),
       level(add(ParameterInfo::continuous("level", "Output Level", -30, 12, 0, "dB"))),
-      oversampling(add(Oversampler::parameter(1)))
+      oversampling(add(Oversampler::parameter()))
 {
 }
 
@@ -125,7 +125,7 @@ void CleanPowerAmp::reset() noexcept
 
 void CleanPowerAmp::process(AudioBuffer& buffer) noexcept
 {
-    const auto factor = Oversampler::factorFromIndex(oversampling.get());
+    const auto factor = Oversampler::factorFor(oversampling.get(), 2, sampleRate);
     const auto raisedRate = sampleRate * factor;
     if (factor != preparedFactor)
     {

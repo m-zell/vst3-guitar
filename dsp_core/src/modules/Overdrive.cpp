@@ -12,7 +12,7 @@ const ModuleInfo& Overdrive::moduleInfo()
 Overdrive::Overdrive(const ModuleContext&)
     : ModuleBase(moduleInfo()), drive(add(ParameterInfo::continuous("drive", "Drive", 0, 10, 4))),
       tone(add(ParameterInfo::continuous("tone", "Tone", 0, 10, 5))),
-      level(add(ParameterInfo::continuous("level", "Level", -30, 12, 0, "dB"))), oversampling(add(Oversampler::parameter(1)))
+      level(add(ParameterInfo::continuous("level", "Level", -30, 12, 0, "dB"))), oversampling(add(Oversampler::parameter()))
 {
 }
 
@@ -39,7 +39,7 @@ void Overdrive::reset() noexcept
 
 void Overdrive::process(AudioBuffer& buffer) noexcept
 {
-    const auto factor = Oversampler::factorFromIndex(oversampling.get());
+    const auto factor = Oversampler::factorFor(oversampling.get(), 4, sampleRate);
 
     // The feedback resistor from 51k to 551k over 4.7k to ground gives gains from 12 to 118. The capacitor across
     // the diodes darkens high gains, the one to ground keeps the bass out of the clipping.
