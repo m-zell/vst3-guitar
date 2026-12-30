@@ -5,6 +5,7 @@
 #include "EditorHost.h"
 #include "RoutingView.h"
 #include "gtr/Engine.h"
+#include "gtr/state/RigTemplates.h"
 
 #include <string>
 #include <vector>
@@ -46,6 +47,7 @@ private:
     // ---- Editor.cpp ----
     void layOut(iplug::igraphics::IGraphics* graphics);
     void layOutHeader(iplug::igraphics::IGraphics* graphics, const iplug::igraphics::IRECT& area);
+    void layOutTemplates(iplug::igraphics::IGraphics* graphics, const iplug::igraphics::IRECT& area);
     void layOutModule(iplug::igraphics::IGraphics* graphics, const iplug::igraphics::IRECT& area);
     void layOutParameter(iplug::igraphics::IGraphics* graphics, const iplug::igraphics::IRECT& area,
                          const gtr::ParameterEntry& entry);
@@ -59,8 +61,17 @@ private:
     void askForFile(const std::string& nodeId, const gtr::PropertyInfo& property);
     void askForLabel(const iplug::igraphics::IRECT& area, const std::string& nodeId, const std::string& current);
 
+    /** What Undo and Redo return to. */
+    struct HistoryStep
+    {
+        gtr::AudioGraph graph;
+        std::string rigTemplate;
+        bool withSettings = false; ///< After a template, which changes all settings. Otherwise only the routing returns.
+    };
     bool applyRouting(const gtr::AudioGraph& graph);
-    void stepThroughHistory(std::vector<gtr::AudioGraph>& from, std::vector<gtr::AudioGraph>& to);
+    void applyTemplate(const gtr::RigTemplate& chosen);
+    void remember(HistoryStep step);
+    void stepThroughHistory(std::vector<HistoryStep>& from, std::vector<HistoryStep>& to);
     void selectSomethingThatExists();
 
     // EditorHost
@@ -76,7 +87,8 @@ private:
     gtr::Engine engine{registry()};
 
     std::string selectedNode = "preamp_a", message;
-    std::vector<gtr::AudioGraph> undoSteps, redoSteps;
+    std::string currentTemplate; ///< Id of the template that was chosen last, also after changes to it.
+    std::vector<HistoryStep> undoSteps, redoSteps;
     RoutingView::Scroll routingScroll;
     bool layoutOutdated = false; ///< The controls are rebuilt when none of them is in use, see updateEditor().
 

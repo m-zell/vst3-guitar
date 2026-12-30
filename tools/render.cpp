@@ -1,6 +1,7 @@
 // Plays a WAV file through the engine without a plugin host. Useful for listening, tests and comparisons.
 #include "gtr/Engine.h"
 #include "gtr/ir/WavFile.h"
+#include "gtr/state/RigTemplates.h"
 
 #include <cstdio>
 #include <cstring>
@@ -20,6 +21,8 @@ constexpr const char* kUsage = R"(Usage: guitar_render [options]
   --in FILE               guitar signal as WAV
   --out FILE              result as WAV, 32 bit float
   --preset FILE           preset as JSON, otherwise the default rig
+  --template ID           built-in template: morning_glass, velvet_ember,
+                          black_anvil or comet_trail
   --set ADDRESS=VALUE     change a parameter, for example --set preamp_a/volume=7
   --ir NODE=FILE          load an impulse response into a cabinet
   --bus N                 output bus to write, 0 is the main bus
@@ -65,6 +68,14 @@ int main(int argc, char** argv)
             if (status)
                 status = engine.loadPreset(preset);
             if (!status)
+                return fail(status.error);
+        }
+        else if (option == "--template")
+        {
+            const auto* found = gtr::findRigTemplate(value);
+            if (found == nullptr)
+                return fail("There is no template \"" + value + "\"");
+            if (const auto status = engine.setGraph(found->graph); !status)
                 return fail(status.error);
         }
         else if (option == "--set" && equals != std::string::npos)

@@ -38,8 +38,9 @@ std::string fitText(IGraphics& graphics, const IText& font, const std::string& t
 // ================= TextButton =================
 
 TextButton::TextButton(const IRECT& bounds, std::string buttonLabel, std::function<void()> buttonAction, bool isLit,
-                       bool isEnabled)
-    : IControl(bounds), label(std::move(buttonLabel)), action(std::move(buttonAction)), lit(isLit), enabled(isEnabled)
+                       bool isEnabled, std::string buttonCaption)
+    : IControl(bounds), label(std::move(buttonLabel)), caption(std::move(buttonCaption)), action(std::move(buttonAction)),
+      lit(isLit), enabled(isEnabled)
 {
     mIgnoreMouse = !enabled;
 }
@@ -50,6 +51,17 @@ void TextButton::Draw(IGraphics& graphics)
     const auto& fill = lit ? theme::accentDark : mMouseIsOver ? theme::raisedHover : theme::raised;
     graphics.FillRoundRect(pressed ? theme::outline : fill, area, 4);
     graphics.DrawRoundRect(lit ? theme::accent : theme::outline, area, 4);
+    if (!caption.empty())
+    {
+        const auto inside = area.GetHPadded(-12);
+        const auto labelFont = theme::font(16, theme::text, EAlign::Near);
+        IRECT measured;
+        const auto labelWidth = graphics.MeasureText(labelFont, label.c_str(), measured);
+        graphics.DrawText(labelFont, label.c_str(), inside);
+        const auto captionFont = theme::font(13, lit ? theme::text : theme::dimmed, EAlign::Far);
+        graphics.DrawText(captionFont, fitText(graphics, captionFont, caption, inside.W() - labelWidth - 10).c_str(), inside);
+        return;
+    }
     const auto font = theme::font(14, enabled ? theme::text : theme::faint);
     graphics.DrawText(font, fitText(graphics, font, label, area.W() - 8).c_str(), area);
 }

@@ -9,6 +9,7 @@ static_assert(int(gtr::HostParameterMap::kNumSlots) == 160, "Hosts identify the 
 GuitarPlugin::GuitarPlugin(const InstanceInfo& info) : Plugin(info, MakeConfig(gtr::HostParameterMap::kNumSlots, 1))
 {
     defineParameters();
+    currentTemplate = gtr::rigTemplates().front().id; // which is the default rig
     SetTailSize(48000 / 2);
     SetLatency(engine.latencySamples());
 
@@ -120,7 +121,9 @@ void GuitarPlugin::OnParamChange(int index, EParamSource, int)
 
 bool GuitarPlugin::SerializeState(IByteChunk& chunk) const
 {
-    return chunk.PutStr(gtr::presetToJson(engine.savePreset()).c_str()) > 0;
+    auto preset = engine.savePreset();
+    preset.rigTemplate = currentTemplate;
+    return chunk.PutStr(gtr::presetToJson(preset).c_str()) > 0;
 }
 
 int GuitarPlugin::UnserializeState(const IByteChunk& chunk, int start)
@@ -144,6 +147,7 @@ gtr::Status GuitarPlugin::load(const gtr::Preset& preset)
     if (!status)
         return status;
     synchronizeHost();
+    currentTemplate = preset.rigTemplate;
     undoSteps.clear();
     redoSteps.clear();
     selectSomethingThatExists();

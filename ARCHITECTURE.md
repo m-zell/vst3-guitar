@@ -88,6 +88,7 @@ The audio thread **never allocates, locks, waits or touches files**. `tests/Real
 | Data | Way to the audio thread |
 |---|---|
 | Parameter values | One atomic float each. Modules read it at the start of a block and smooth it. |
+| New settings for the same graph | Only the parameter values above change. |
 | A new graph | `Engine` builds a complete plan and publishes a pointer in a `RealtimeSlot`. The audio thread fades out for 4 ms, switches and fades in. |
 | An impulse response | The same slot in the cabinet. Old and new convolver are crossfaded for 20 ms. |
 | Replaced objects | Come back through a queue. `housekeeping()` deletes them on the main thread. |
@@ -115,6 +116,12 @@ Automation takes effect at the start of a host block, not at the exact sample.
 ## Presets
 
 `Preset` converts the graph, all parameter values, properties such as the path of an impulse response, and the slot assignment to JSON. The state that the host saves with a project is the same text. Unknown parameters are ignored and missing ones get their defaults, so older and newer versions can exchange files. An impulse response that cannot be found is reported in the editor and the rest of the preset still loads.
+
+### Templates
+
+`rigTemplates()` contains the sounds that are built into the plugin. Each one is the default rig with other settings, never with another routing. `Engine::setGraph()` notices that and keeps the current plan, so the modules glide to their new values and the two amps crossfade in their path strips. There is no gap, the latency stays the same and automation keeps its slots. Both amps therefore always run. Coming from a rig with another routing, the change uses the short fade of a new graph.
+
+A project remembers which template was chosen last (`template` in the JSON), but only for the display. To add one, extend `RigTemplates.cpp`. `tests/TemplateTests.cpp` compares the loudness and switches between all pairs in the middle of a chord.
 
 ## Sound modules
 

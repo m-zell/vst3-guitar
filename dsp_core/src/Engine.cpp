@@ -161,11 +161,17 @@ Status Engine::install(const AudioGraph& graph, HostParameterMap map)
             (void)newNodes[i]->module->loadState(graph.nodes()[i].state);
         }
 
+    // Without a change of the routing the plan that plays now stays valid. The modules glide to their new settings,
+    // which is smoother than the short fade between two plans
+    const auto sameRouting = newNodes == nodes && graph.connections() == description.connections();
+    const auto previousTargets = slotTargets;
+
     description = graph;
     nodes = std::move(newNodes);
     rebuildEntries(map);
     hostMap = std::move(map);
-    publishPlan();
+    if (!sameRouting || slotTargets != previousTargets)
+        publishPlan();
     return Status::success();
 }
 

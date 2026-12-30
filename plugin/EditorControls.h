@@ -14,15 +14,16 @@ std::string fitText(iplug::igraphics::IGraphics& graphics, const iplug::igraphic
 class TextButton final : public iplug::igraphics::IControl
 {
 public:
+    /** With a caption the label moves to the left and the caption stands on the right in a quieter colour. */
     TextButton(const iplug::igraphics::IRECT& bounds, std::string label, std::function<void()> action, bool lit = false,
-               bool enabled = true);
+               bool enabled = true, std::string caption = {});
 
     void Draw(iplug::igraphics::IGraphics& graphics) override;
     void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
     void OnMouseUp(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
 
 private:
-    const std::string label;
+    const std::string label, caption;
     const std::function<void()> action;
     const bool lit, enabled;
     bool pressed = false;

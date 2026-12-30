@@ -225,10 +225,13 @@ TEST_CASE("presets restore graph, parameters, tuner, file paths and host slots")
     engine.findParameter("tuner/reference")->setValue(432);
 
     TemporaryFile file("preset.json");
-    REQUIRE(savePresetFile(file.path(), engine.savePreset("My Rig")));
+    auto saved = engine.savePreset("My Rig");
+    saved.rigTemplate = "velvet_ember";
+    REQUIRE(savePresetFile(file.path(), saved));
     Preset loaded;
     REQUIRE(loadPresetFile(file.path(), loaded));
     CHECK(loaded.name == "My Rig");
+    CHECK(loaded.rigTemplate == "velvet_ember");
 
     Engine other(builtinRegistry());
     REQUIRE(other.loadPreset(loaded));

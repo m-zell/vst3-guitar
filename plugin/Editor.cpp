@@ -17,7 +17,7 @@ namespace editing = gtr::editing;
 namespace
 {
 
-constexpr float kHeaderHeight = 48, kRoutingHeight = 306, kFooterHeight = 28, kMargin = 12;
+constexpr float kHeaderHeight = 48, kTemplatesHeight = 38, kRoutingHeight = 306, kFooterHeight = 28, kMargin = 12;
 constexpr size_t kMaxUndo = 100;
 
 std::string fileName(const std::string& path)
@@ -37,12 +37,14 @@ void GuitarPlugin::layOut(IGraphics* graphics)
 
     const auto bounds = graphics->GetBounds();
     layOutHeader(graphics, bounds.GetFromTop(kHeaderHeight).GetPadded(-kMargin, -10, -kMargin, -10));
+    layOutTemplates(graphics,
+                    bounds.GetReducedFromTop(kHeaderHeight).GetFromTop(kTemplatesHeight).GetPadded(-kMargin, 0, -kMargin, -10));
 
-    routingView =
-        new RoutingView(bounds.GetReducedFromTop(kHeaderHeight).GetFromTop(kRoutingHeight), *this, engine.graph(), routingScroll);
+    const auto belowTemplates = bounds.GetReducedFromTop(kHeaderHeight + kTemplatesHeight);
+    routingView = new RoutingView(belowTemplates.GetFromTop(kRoutingHeight), *this, engine.graph(), routingScroll);
     graphics->AttachControl(routingView);
 
-    const auto module = bounds.GetReducedFromTop(kHeaderHeight + kRoutingHeight)
+    const auto module = belowTemplates.GetReducedFromTop(kRoutingHeight)
                             .GetReducedFromBottom(kFooterHeight)
                             .GetPadded(-kMargin, -kMargin, -kMargin, 0);
     graphics->AttachControl(new IPanelControl(module, theme::panel));
@@ -85,6 +87,19 @@ void GuitarPlugin::layOutHeader(IGraphics* graphics, const IRECT& area)
     rest = rest.GetReducedFromRight(10);
     addButton(56, "Redo", [this] { stepThroughHistory(redoSteps, undoSteps); }, !redoSteps.empty());
     addButton(56, "Undo", [this] { stepThroughHistory(undoSteps, redoSteps); }, !undoSteps.empty());
+}
+
+void GuitarPlugin::layOutTemplates(IGraphics* graphics, const IRECT& area)
+{
+    const auto& templates = gtr::rigTemplates();
+    for (int i = 0; i < int(templates.size()); ++i)
+    {
+        const auto& entry = templates[size_t(i)];
+        graphics->AttachControl(new TextButton(
+            area.SubRectHorizontal(int(templates.size()), i)
+                .GetPadded(i == 0 ? 0 : -4, 0, i + 1 == int(templates.size()) ? 0 : -4, 0),
+            entry.name, [this, &entry] { applyTemplate(entry); }, entry.id == currentTemplate, true, entry.description));
+    }
 }
 
 void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
@@ -363,15 +378,13 @@ void GuitarPlugin::askForLabel(const IRECT& area, const std::string& nodeId, con
 
 void GuitarPlugin::changeRouting(const std::function<std::string(AudioGraph&)>& change)
 {
-    const auto before = engine.graph();
+    const HistoryStep step{engine.graph(), currentTemplate};
+    const auto& before = step.graph;
     auto after = before;
     const auto toSelect = change(after);
     if (toSelect.empty() || !applyRouting(after))
         return;
-    undoSteps.push_back(before);
-    if (undoSteps.size() > kMaxUndo)
-        undoSteps.erase(undoSteps.begin());
-    redoSteps.clear();
+    remember(step);
 
     if (after.find(toSelect) != nullptr || toSelect == gtr::Engine::kTunerId)
         selectedNode = toSelect;
@@ -382,23 +395,45 @@ void GuitarPlugin::changeRouting(const std::function<std::string(AudioGraph&)>& 
     selectSomethingThatExists();
 }
 
-void GuitarPlugin::stepThroughHistory(std::vector<AudioGraph>& from, std::vector<AudioGraph>& to)
+void GuitarPlugin::applyTemplate(const gtr::RigTemplate& chosen)
+{
+    HistoryStep step{engine.graph(), currentTemplate, true};
+    if (!applyRouting(chosen.graph))
+        return;
+    remember(std::move(step));
+    currentTemplate = chosen.id;
+    selectedNode = chosen.mainNode;
+}
+
+void GuitarPlugin::remember(HistoryStep step)
+{
+    undoSteps.push_back(std::move(step));
+    if (undoSteps.size() > kMaxUndo)
+        undoSteps.erase(undoSteps.begin());
+    redoSteps.clear();
+}
+
+void GuitarPlugin::stepThroughHistory(std::vector<HistoryStep>& from, std::vector<HistoryStep>& to)
 {
     if (from.empty())
         return;
-    const auto now = engine.graph();
+    const HistoryStep now{engine.graph(), currentTemplate, from.back().withSettings};
     auto target = from.back();
-    // Only the routing goes back. Settings that were changed since then stay
-    for (auto& node : target.nodes())
-        if (const auto* current = now.find(node.id); current != nullptr && current->type == node.type)
-        {
-            node.state = current->state;
-            node.bypassed = current->bypassed;
-        }
-    if (!applyRouting(target))
+    // Settings that were changed since a change of the routing stay
+    if (!target.withSettings)
+        for (auto& node : target.graph.nodes())
+            if (const auto* current = now.graph.find(node.id); current != nullptr && current->type == node.type)
+            {
+                node.state = current->state;
+                node.bypassed = current->bypassed;
+            }
+    if (!applyRouting(target.graph))
         return;
     from.pop_back();
     to.push_back(now);
+    currentTemplate = target.rigTemplate;
+    if (const auto* restored = gtr::findRigTemplate(currentTemplate); target.withSettings && restored != nullptr)
+        selectedNode = restored->mainNode;
     selectSomethingThatExists();
 }
 
