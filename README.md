@@ -4,7 +4,9 @@
 
 Modular guitar amp and effects plugin for Windows and macOS, as VST3 and Audio Unit. Written in C++20, under the MIT licence, and built only on permissively licensed libraries.
 
-> **Status: 0.1.0, the core of the platform.** Engine, first modules and tests work. The editor is a plain list of controls, and the sound has been tuned by measurement, not yet by ear.
+> **Status: 0.1.0, the core of the platform.** Engine, first modules and tests work. The sound has been tuned by measurement, not yet by ear.
+
+![The editor with two amps in parallel](docs/editor.png)
 
 ## What it does
 
@@ -16,11 +18,24 @@ Modular guitar amp and effects plugin for Windows and macOS, as VST3 and Audio U
 - **Oversampling** 1x, 2x or 4x for everything that distorts
 - **Presets** as readable JSON files with the whole rig
 
+## Using the editor
+
+| Action | How |
+|---|---|
+| Insert a module | Click a **+** between two blocks |
+| Move a module | Drag its block onto another **+** |
+| Edit, bypass | Click the block, click its lamp. The lamp of a path strip mutes the path. |
+| Add a parallel path | *Add Parallel Path*, *Duplicate Path*, or drag the dot on the right side of a block to a later block |
+| Set level, pan and phase of a path | Click its path strip |
+| Replace, rename, remove, send to an auxiliary output | Buttons next to the name of the module, or right-click the block |
+| Enter a number, reset a knob | Click the number, double-click the knob |
+
+*Undo* and *Redo* only affect the routing, not the settings of the modules. The corner at the lower right scales the window.
+
 The four stock cabinets are calculated, not recorded. For a realistic sound load an impulse response of a real cabinet.
 
 ## Limits of this version
 
-- The routing is changed through [preset files](presets). The editor shows and controls all modules but cannot rewire them yet.
 - The Audio Unit has only the main output. The auxiliary outputs exist in the VST3.
 - The plugins are not signed or notarised by Apple or Microsoft.
 

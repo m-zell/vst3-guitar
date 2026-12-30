@@ -1,0 +1,275 @@
+#include "IPlug_include_in_plug_hdr.h"
+#include "IControls.h"
+
+#include "EditorControls.h"
+#include "Theme.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+using namespace iplug;
+using namespace igraphics;
+
+std::string fitText(IGraphics& graphics, const IText& font, const std::string& text, float width)
+{
+    const auto fits = [&](const std::string& candidate)
+    {
+        IRECT area;
+        return graphics.MeasureText(font, candidate.c_str(), area) <= width;
+    };
+    if (fits(text))
+        return text;
+    auto shorter = text;
+    while (!shorter.empty())
+    {
+        // Never cut a character of several bytes in half
+        do
+            shorter.pop_back();
+        while (!shorter.empty() && (shorter.back() & 0x80) != 0 && (shorter.back() & 0x40) == 0);
+        if (!shorter.empty() && (shorter.back() & 0xC0) == 0xC0)
+            shorter.pop_back();
+        if (fits(shorter + "..."))
+            break;
+    }
+    return shorter + "...";
+}
+
+// ================= TextButton =================
+
+TextButton::TextButton(const IRECT& bounds, std::string buttonLabel, std::function<void()> buttonAction, bool isLit,
+                       bool isEnabled)
+    : IControl(bounds), label(std::move(buttonLabel)), action(std::move(buttonAction)), lit(isLit), enabled(isEnabled)
+{
+    mIgnoreMouse = !enabled;
+}
+
+void TextButton::Draw(IGraphics& graphics)
+{
+    const auto area = mRECT.GetPadded(-0.5f);
+    const auto& fill = lit ? theme::accentDark : mMouseIsOver ? theme::raisedHover : theme::raised;
+    graphics.FillRoundRect(pressed ? theme::outline : fill, area, 4);
+    graphics.DrawRoundRect(lit ? theme::accent : theme::outline, area, 4);
+    const auto font = theme::font(14, enabled ? theme::text : theme::faint);
+    graphics.DrawText(font, fitText(graphics, font, label, area.W() - 8).c_str(), area);
+}
+
+void TextButton::OnMouseDown(float, float, const IMouseMod&)
+{
+    pressed = true;
+    SetDirty(false);
+}
+
+void TextButton::OnMouseUp(float x, float y, const IMouseMod&)
+{
+    if (!pressed)
+        return;
+    pressed = false;
+    SetDirty(false);
+    if (mRECT.Contains(x, y))
+        action();
+}
+
+// ================= Parameters =================
+
+ParameterControl::ParameterControl(const IRECT& bounds, ParameterBinding parameter)
+    : IKnobControlBase(bounds, parameter.slot >= 0 ? parameter.slot : kNoParameter), binding(std::move(parameter))
+{
+    SetValue(binding.normalized);
+    mHideCursorOnDrag = false;
+    if (binding.slot < 0)
+        SetActionFunction([set = binding.set](IControl* caller) { set(caller->GetValue()); });
+}
+
+void ParameterControl::OnMouseDblClick(float, float, const IMouseMod&)
+{
+    SetValueFromUserInput(binding.defaultNormalized);
+}
+
+void ParameterControl::OnMouseOver(float x, float y, const IMouseMod& mod)
+{
+    IControl::OnMouseOver(x, y, mod);
+}
+
+void ParameterControl::drawLabel(IGraphics& graphics)
+{
+    const auto font = theme::font(14, theme::dimmed);
+    graphics.DrawText(font, fitText(graphics, font, binding.info.name, mRECT.W()).c_str(), mRECT.GetFromTop(18));
+}
+
+Knob::Knob(const IRECT& bounds, ParameterBinding parameter, EditorHost& editorHost)
+    : ParameterControl(bounds, std::move(parameter)), host(editorHost)
+{
+}
+
+void Knob::Draw(IGraphics& graphics)
+{
+    drawLabel(graphics);
+    const auto area = mRECT.GetReducedFromTop(20).GetReducedFromBottom(22);
+    const auto x = area.MW(), y = area.MH() + 2, radius = std::min(area.W(), area.H()) * 0.5f - 2;
+    constexpr float start = -135, end = 135;
+    const auto angle = start + (end - start) * float(GetValue());
+
+    // Values around zero, such as pan and decibels, fill from the middle
+    const auto& info = binding.info;
+    const auto anchor = info.minimum < 0 && info.maximum > 0 ? start + (end - start) * float(info.toNormalized(0)) : start;
+    const auto active = mMouseIsOver || mMouseDown;
+    graphics.DrawArc(theme::outline, x, y, radius, start, end, nullptr, 3);
+    if (std::abs(angle - anchor) > 0.5f)
+        graphics.DrawArc(theme::accent, x, y, radius, std::min(anchor, angle), std::max(anchor, angle), nullptr, 3);
+    graphics.FillCircle(active ? theme::raisedHover : theme::raised, x, y, radius - 5);
+    graphics.DrawCircle(theme::outline, x, y, radius - 5);
+    graphics.DrawRadialLine(theme::text, x, y, angle, radius * 0.35f, radius - 7, nullptr, 2.5f);
+
+    const auto number = valueArea();
+    if (active)
+        graphics.FillRoundRect(theme::raised, number.GetMidHPadded(34).GetPadded(-1), 3);
+    graphics.DrawText(theme::font(14), info.format(plainValue()).c_str(), number);
+}
+
+void Knob::OnMouseDown(float x, float y, const IMouseMod& mod)
+{
+    if (!valueArea().Contains(x, y))
+        return ParameterControl::OnMouseDown(x, y, mod);
+    const auto area = valueArea().GetMidHPadded(34);
+    host.askForText(area, binding.info.format(plainValue()),
+                    [this](const std::string& text)
+                    {
+                        char* end = nullptr;
+                        const auto value = std::strtod(text.c_str(), &end);
+                        if (end == text.c_str())
+                            return;
+                        if (binding.slot >= 0)
+                            GetDelegate()->BeginInformHostOfParamChangeFromUI(binding.slot);
+                        SetValueFromUserInput(binding.info.toNormalized(value));
+                        if (binding.slot >= 0)
+                            GetDelegate()->EndInformHostOfParamChangeFromUI(binding.slot);
+                    });
+}
+
+void Knob::OnMouseDrag(float x, float y, float dX, float dY, const IMouseMod& mod)
+{
+    if (mMouseDown)
+        ParameterControl::OnMouseDrag(x, y, dX, dY, mod);
+}
+
+void Switch::Draw(IGraphics& graphics)
+{
+    drawLabel(graphics);
+    const auto on = GetValue() >= 0.5;
+    const auto body = mRECT.GetReducedFromTop(20).GetReducedFromBottom(22).GetCentredInside(38, 20);
+    graphics.FillRoundRect(on ? theme::accent : mMouseIsOver ? theme::raisedHover : theme::raised, body, 10);
+    graphics.DrawRoundRect(on ? theme::accent : theme::outline, body, 10);
+    graphics.FillCircle(on ? theme::window : theme::dimmed, on ? body.R - 10 : body.L + 10, body.MH(), 7);
+    graphics.DrawText(theme::font(14, on ? theme::text : theme::dimmed), on ? "On" : "Off", mRECT.GetFromBottom(22));
+}
+
+void Switch::OnMouseDown(float, float, const IMouseMod&)
+{
+    SetValueFromUserInput(GetValue() >= 0.5 ? 0 : 1);
+}
+
+int ChoiceList::firstVisible() const
+{
+    return std::clamp(int(plainValue()) - kVisible / 2, 0, std::max(0, count() - kVisible));
+}
+
+IRECT ChoiceList::rowArea(int row) const
+{
+    constexpr float height = 22;
+    const auto rows = std::min(count(), kVisible);
+    const auto list = mRECT.GetReducedFromTop(22).GetPadded(-3, 0, -3, 0).GetFromTop(height * float(rows));
+    return list.GetFromTop(height).GetVShifted(height * float(row));
+}
+
+void ChoiceList::Draw(IGraphics& graphics)
+{
+    drawLabel(graphics);
+    const auto rows = std::min(count(), kVisible);
+    const auto all = rowArea(0).Union(rowArea(rows - 1));
+    graphics.FillRoundRect(theme::raised, all, 4);
+    for (int row = 0; row < rows; ++row)
+    {
+        const auto index = firstVisible() + row;
+        const auto chosen = index == int(plainValue());
+        const auto area = rowArea(row);
+        if (chosen)
+        {
+            graphics.FillRoundRect(theme::accentDark, area, 4);
+            graphics.DrawRoundRect(theme::accent, area.GetPadded(-0.5f), 4);
+        }
+        const auto font = theme::font(14, chosen ? theme::text : theme::dimmed);
+        graphics.DrawText(font, fitText(graphics, font, binding.info.choices[size_t(index)], area.W() - 6).c_str(), area);
+    }
+}
+
+void ChoiceList::OnMouseDown(float x, float y, const IMouseMod&)
+{
+    const auto first = firstVisible(); // moves with the value
+    for (int row = 0; row < std::min(count(), kVisible); ++row)
+        if (rowArea(row).Contains(x, y))
+            return SetValueFromUserInput(binding.info.toNormalized(first + row));
+}
+
+void ChoiceList::OnMouseWheel(float, float, const IMouseMod&, float d)
+{
+    if (d != 0 && count() > kVisible)
+        SetValueFromUserInput(binding.info.toNormalized(plainValue() + (d > 0 ? -1 : 1)));
+}
+
+// ================= TunerDisplay =================
+
+void TunerDisplay::show(bool isOn, const gtr::Tuner::Reading& newReading)
+{
+    const auto same = on == isOn && reading.midiNote == newReading.midiNote && reading.valid() == newReading.valid() &&
+                      std::abs(reading.cents - newReading.cents) < 0.2f;
+    if (same)
+        return;
+    on = isOn;
+    reading = newReading;
+    SetDirty(false);
+}
+
+void TunerDisplay::Draw(IGraphics& graphics)
+{
+    graphics.FillRoundRect(theme::canvas, mRECT, 4);
+    const auto valid = on && reading.valid();
+    const auto inTune = valid && std::abs(reading.cents) < 3;
+    const auto size = std::min(mRECT.H() * 0.62f, 44.0f);
+    const auto name = mRECT.GetFromLeft(size * 2.6f);
+    graphics.DrawText(theme::font(on ? size : size * 0.75f, inTune  ? theme::good
+                                                            : valid ? theme::text
+                                                                    : theme::faint),
+                      on ? reading.noteName().c_str() : "Tuner", name);
+
+    const auto scale = mRECT.GetReducedFromLeft(name.W()).GetPadded(-10, 0, -size * 2.4f, 0);
+    const auto x = [&](float cents) { return scale.MW() + scale.W() * 0.01f * cents; };
+    for (int cents = -50; cents <= 50; cents += 10)
+    {
+        const auto height = mRECT.H() * (cents == 0 ? 0.3f : 0.14f);
+        graphics.DrawLine(cents == 0 ? theme::dimmed : theme::outline, x(float(cents)), scale.MH() - height, x(float(cents)),
+                          scale.MH() + height, nullptr, 1);
+    }
+    if (!valid)
+        return;
+    const auto height = mRECT.H() * 0.34f;
+    graphics.FillRoundRect(inTune ? theme::good : theme::accent,
+                           IRECT(x(reading.cents) - 2, scale.MH() - height, x(reading.cents) + 2, scale.MH() + height), 2);
+    char text[24];
+    std::snprintf(text, sizeof text, "%+.0f ct", double(reading.cents) + 0.0);
+    graphics.DrawText(theme::font(13, theme::dimmed), text, mRECT.GetFromRight(size * 2.4f));
+}
+
+// ================= TextReceiver =================
+
+void TextReceiver::ask(const IRECT& area, const std::string& text, std::function<void(const std::string&)> callback)
+{
+    done = std::move(callback);
+    GetUI()->CreateTextEntry(*this, theme::font(14), area, text.c_str());
+}
+
+void TextReceiver::OnTextEntryCompletion(const char* text, int)
+{
+    if (const auto callback = std::exchange(done, nullptr))
+        callback(text);
+}

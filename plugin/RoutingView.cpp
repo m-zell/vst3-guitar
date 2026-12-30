@@ -1,0 +1,652 @@
+#include "IPlug_include_in_plug_hdr.h"
+#include "IControls.h"
+
+#include "EditorControls.h"
+#include "RoutingView.h"
+#include "Theme.h"
+#include "gtr/graph/GraphEditing.h"
+
+#include <algorithm>
+#include <cmath>
+
+using namespace iplug;
+using namespace igraphics;
+using gtr::AudioGraph;
+namespace editing = gtr::editing;
+
+namespace
+{
+
+constexpr float kWidestBlock = 84, kNarrowestBlock = 70, kBlockHeight = 52, kGap = 38, kRowPitch = 70, kMargin = 18;
+/** Distance of the vertical parts of a wire from the blocks. The "+" is between them. */
+constexpr float kBend = 9;
+constexpr float kPlusRadius = 7;
+
+float distance(float x1, float y1, float x2, float y2)
+{
+    return std::hypot(x1 - x2, y1 - y2);
+}
+
+} // namespace
+
+RoutingView::RoutingView(const IRECT& bounds, EditorHost& editorHost, AudioGraph currentGraph, Scroll& position)
+    : IControl(bounds), host(editorHost), graph(std::move(currentGraph)), scroll(position)
+{
+    arrange();
+    limitScroll();
+    showSelected();
+}
+
+// ================= Content =================
+
+const gtr::ModuleInfo* RoutingView::typeOf(const std::string& id) const
+{
+    const auto* node = graph.find(id);
+    return node != nullptr ? host.modules().find(node->type) : nullptr;
+}
+
+bool RoutingView::isPath(const std::string& id) const
+{
+    const auto* node = graph.find(id);
+    return node != nullptr && node->type == editing::kPathType;
+}
+
+std::string RoutingView::titleOf(const std::string& id) const
+{
+    if (id == AudioGraph::kInput)
+        return "Tuner";
+    if (id == AudioGraph::kMainOutput)
+        return "Main Out";
+    const auto* node = graph.find(id);
+    if (node == nullptr)
+        return id;
+    const auto* type = typeOf(id);
+    return !node->label.empty() || type == nullptr ? node->label : type->name;
+}
+
+std::string RoutingView::lampAddress(const std::string& id) const
+{
+    if (id == AudioGraph::kInput)
+        return std::string(gtr::Engine::kTunerId) + "/enabled";
+    return id + (isPath(id) ? "/mute" : "/bypass");
+}
+
+bool RoutingView::isActive(const std::string& id) const
+{
+    if (id == AudioGraph::kMainOutput)
+        return true;
+    const auto value = host.valueOf(lampAddress(id)) >= 0.5;
+    return id == AudioGraph::kInput ? value : !value;
+}
+
+std::vector<double> RoutingView::shownValues() const
+{
+    std::vector<double> values{host.valueOf(lampAddress(AudioGraph::kInput))};
+    for (const auto& node : graph.nodes())
+    {
+        values.push_back(host.valueOf(lampAddress(node.id)));
+        if (isPath(node.id))
+            for (const auto* parameter : {"/level", "/pan", "/invert"})
+                values.push_back(host.valueOf(node.id + parameter));
+    }
+    return values;
+}
+
+void RoutingView::arrange()
+{
+    lastValues = shownValues();
+    std::vector<std::string> muted;
+    for (const auto& node : graph.nodes())
+        if (isPath(node.id) && !isActive(node.id))
+            muted.push_back(node.id);
+    layout = RoutingLayout::of(graph, muted);
+}
+
+void RoutingView::refresh()
+{
+    if (shownValues() == lastValues)
+        return;
+    arrange();
+    SetDirty(false);
+}
+
+// ================= Geometry =================
+
+float RoutingView::blockWidth() const
+{
+    // Long chains get narrower blocks first and scroll when that is not enough
+    const auto fitting = (mRECT.W() - 2 * kMargin + kGap) / float(layout.columns) - kGap;
+    return std::clamp(fitting, kNarrowestBlock, kWidestBlock);
+}
+
+RoutingView::Point RoutingView::contentSize() const
+{
+    return {float(layout.columns) * (blockWidth() + kGap) - kGap + 2 * kMargin,
+            float(layout.rows) * kRowPitch - (kRowPitch - kBlockHeight) + 2 * kMargin};
+}
+
+IRECT RoutingView::blockArea(int column, int row) const
+{
+    // Few rows are centred, more start at the top
+    const auto height = float(layout.rows) * kRowPitch - (kRowPitch - kBlockHeight);
+    const auto top = mRECT.T + std::max(kMargin, (mRECT.H() - height) * 0.5f);
+    const auto left = mRECT.L + kMargin + float(column) * (blockWidth() + kGap) - scroll.x;
+    return IRECT::MakeXYWH(left, top + float(row) * kRowPitch - scroll.y, blockWidth(), kBlockHeight);
+}
+
+bool RoutingView::hasLamp(const std::string& id)
+{
+    return id != AudioGraph::kMainOutput;
+}
+
+IRECT RoutingView::lampArea(const IRECT& block)
+{
+    return block.GetFromTRHC(20, 20);
+}
+
+RoutingView::Point RoutingView::plusOf(const RoutingLayout::Wire& wire) const
+{
+    // On the part of the wire that belongs to this connection alone
+    const auto lane = blockArea(wire.fromColumn, wire.lane).MH();
+    if (wire.lane == wire.fromRow && wire.lane != wire.toRow)
+        return {blockArea(wire.toColumn, 0).L - kGap * 0.5f, lane};
+    return {blockArea(wire.fromColumn, 0).R + kGap * 0.5f, lane};
+}
+
+RoutingView::Hit RoutingView::hitAt(float x, float y) const
+{
+    for (const auto& block : layout.blocks)
+    {
+        const auto area = blockArea(block);
+        const auto port = portOf(area);
+        if (block.id != AudioGraph::kMainOutput && distance(x, y, port.x, port.y) < 8)
+            return {Part::Port, block.id};
+        if (hasLamp(block.id) && lampArea(area).Contains(x, y))
+            return {Part::Lamp, block.id};
+        if (area.Contains(x, y))
+            return {Part::Block, block.id};
+    }
+    for (size_t i = 0; i < layout.wires.size(); ++i)
+    {
+        const auto plus = plusOf(layout.wires[i]);
+        if (distance(x, y, plus.x, plus.y) < kPlusRadius + 3)
+            return {Part::Plus, {}, i};
+    }
+    return {};
+}
+
+int RoutingView::dropWireAt(float x, float y) const
+{
+    auto best = -1;
+    auto bestDistance = 55.0f;
+    for (size_t i = 0; i < layout.wires.size(); ++i)
+    {
+        const auto& connection = layout.wires[i].connection;
+        if (connection.from == pressed.id || connection.to == pressed.id)
+            continue;
+        const auto plus = plusOf(layout.wires[i]);
+        if (const auto d = distance(x, y, plus.x, plus.y); d < bestDistance)
+        {
+            best = int(i);
+            bestDistance = d;
+        }
+    }
+    return best;
+}
+
+std::string RoutingView::pathTargetAt(float x, float y) const
+{
+    for (const auto& block : layout.blocks)
+        if (blockArea(block).GetPadded(8).Contains(x, y) && editing::canAddPath(graph, pressed.id, block.id))
+            return block.id;
+    return {};
+}
+
+void RoutingView::limitScroll()
+{
+    const auto size = contentSize();
+    scroll.x = std::clamp(scroll.x, 0.0f, std::max(0.0f, size.x - mRECT.W()));
+    scroll.y = std::clamp(scroll.y, 0.0f, std::max(0.0f, size.y - mRECT.H()));
+}
+
+void RoutingView::showSelected()
+{
+    const auto* block = layout.find(host.selected());
+    if (block == nullptr)
+        return;
+    const auto area = blockArea(*block).GetPadded(kMargin);
+    scroll.x += std::max(0.0f, area.R - mRECT.R) - std::max(0.0f, mRECT.L - area.L);
+    scroll.y += std::max(0.0f, area.B - mRECT.B) - std::max(0.0f, mRECT.T - area.T);
+    limitScroll();
+}
+
+// ================= Drawing =================
+
+void RoutingView::Draw(IGraphics& graphics)
+{
+    graphics.FillRect(theme::canvas, mRECT);
+    graphics.PathClipRegion(mRECT);
+    for (auto y = mRECT.T + 14; y < mRECT.B; y += 20)
+        for (auto x = mRECT.L + 14; x < mRECT.R; x += 20)
+            graphics.FillRect(theme::grid, IRECT(x, y, x + 1.5f, y + 1.5f));
+
+    // Silent wires first, so that they never cover one that carries sound
+    const auto carriesSound = [this](const RoutingLayout::Wire& wire)
+    { return layout.find(wire.connection.from)->audible && layout.find(wire.connection.to)->audible; };
+    for (const auto sounding : {false, true})
+        for (const auto& wire : layout.wires)
+            if (carriesSound(wire) == sounding)
+                drawWire(graphics, wire);
+    for (const auto& block : layout.blocks)
+        drawBlock(graphics, block);
+
+    const auto dropWire = dragging && pressed.part == Part::Block ? dropWireAt(mouseX, mouseY) : -1;
+    for (size_t i = 0; i < layout.wires.size(); ++i)
+    {
+        const auto plus = plusOf(layout.wires[i]);
+        const auto lit = int(i) == dropWire || (!dragging && hovered == Hit{Part::Plus, {}, i});
+        const auto radius = lit ? kPlusRadius + 2 : kPlusRadius;
+        graphics.FillCircle(lit ? theme::accent : theme::window, plus.x, plus.y, radius);
+        graphics.DrawCircle(lit ? theme::accent : theme::outline, plus.x, plus.y, radius);
+        const auto& color = lit ? theme::window : theme::dimmed;
+        graphics.DrawLine(color, plus.x - 3.5f, plus.y, plus.x + 3.5f, plus.y, nullptr, 1.5f);
+        graphics.DrawLine(color, plus.x, plus.y - 3.5f, plus.x, plus.y + 3.5f, nullptr, 1.5f);
+    }
+
+    if (dragging && pressed.part == Part::Block)
+    {
+        const auto ghost = IRECT::MakeXYWH(mouseX - kWidestBlock * 0.5f, mouseY + 14, kWidestBlock, 28);
+        graphics.FillRoundRect(theme::raisedHover, ghost, 5);
+        graphics.DrawRoundRect(theme::accent, ghost, 5);
+        const auto font = theme::font(13);
+        graphics.DrawText(font, fitText(graphics, font, titleOf(pressed.id), ghost.W() - 8).c_str(), ghost);
+    }
+    else if (dragging && pressed.part == Part::Port)
+        if (const auto* source = layout.find(pressed.id))
+        {
+            const auto start = portOf(blockArea(*source));
+            const auto reach = std::max(30.0f, std::abs(mouseX - start.x) * 0.5f);
+            graphics.PathMoveTo(start.x, start.y);
+            graphics.PathCubicBezierTo(start.x + reach, start.y, mouseX - reach, mouseY, mouseX, mouseY);
+            graphics.PathStroke(theme::accent, 2.5f);
+            graphics.FillCircle(theme::accent, mouseX, mouseY, 4);
+        }
+
+    // Bars that show which part is visible
+    const auto size = contentSize();
+    if (size.x > mRECT.W() + 1)
+        graphics.FillRoundRect(
+            theme::outline,
+            IRECT::MakeXYWH(mRECT.L + scroll.x / size.x * mRECT.W(), mRECT.B - 6, mRECT.W() / size.x * mRECT.W(), 4), 2);
+    if (size.y > mRECT.H() + 1)
+        graphics.FillRoundRect(
+            theme::outline,
+            IRECT::MakeXYWH(mRECT.R - 6, mRECT.T + scroll.y / size.y * mRECT.H(), 4, mRECT.H() / size.y * mRECT.H()), 2);
+    graphics.PathClipRegion();
+}
+
+void RoutingView::drawWire(IGraphics& graphics, const RoutingLayout::Wire& wire)
+{
+    const auto from = blockArea(wire.fromColumn, wire.fromRow), to = blockArea(wire.toColumn, wire.toRow);
+    const auto lane = blockArea(wire.fromColumn, wire.lane).MH();
+    const auto sounds = layout.find(wire.connection.from)->audible && layout.find(wire.connection.to)->audible;
+
+    std::vector<Point> corners{{from.R, from.MH()}};
+    const auto down = from.R + kBend, up = to.L - kBend;
+    if (wire.lane != wire.fromRow)
+        corners.insert(corners.end(), {{down, from.MH()}, {down, lane}});
+    if (wire.lane != wire.toRow)
+        corners.insert(corners.end(), {{up, lane}, {up, to.MH()}});
+    corners.push_back({to.L, to.MH()});
+
+    graphics.PathMoveTo(corners[0].x, corners[0].y);
+    for (size_t i = 1; i + 1 < corners.size(); ++i)
+    {
+        // Round off the corner with a curve from shortly before to shortly after it
+        const auto& corner = corners[i];
+        const auto towards = [&corner](const Point& other)
+        {
+            const auto length = std::max(1.0f, distance(corner.x, corner.y, other.x, other.y));
+            const auto step = std::min(6.0f, length * 0.5f) / length;
+            return Point{corner.x + (other.x - corner.x) * step, corner.y + (other.y - corner.y) * step};
+        };
+        const auto before = towards(corners[i - 1]), after = towards(corners[i + 1]);
+        graphics.PathLineTo(before.x, before.y);
+        graphics.PathQuadraticBezierTo(corner.x, corner.y, after.x, after.y);
+    }
+    graphics.PathLineTo(corners.back().x, corners.back().y);
+    graphics.PathStroke(sounds ? theme::wire : theme::wireSilent, sounds ? 2.0f : 1.5f);
+}
+
+void RoutingView::drawBlock(IGraphics& graphics, const RoutingLayout::Block& block)
+{
+    const auto area = blockArea(block);
+    if (!area.Intersects(mRECT))
+        return;
+    const auto isTuner = block.id == AudioGraph::kInput, isOutput = block.id == AudioGraph::kMainOutput;
+    const auto* type = typeOf(block.id);
+    const auto active = isActive(block.id);
+    const auto isSelected = block.id == host.selected() || (isTuner && host.selected() == gtr::Engine::kTunerId);
+    const auto isHovered = !dragging && hovered.id == block.id && hovered.part != Part::Background;
+    const auto isTarget = dragging && pressed.part == Part::Port && pathTargetAt(mouseX, mouseY) == block.id;
+    const auto lively = active && block.audible;
+
+    const auto& color =
+        isOutput || type == nullptr ? theme::categoryColor(gtr::ModuleCategory::Utility) : theme::categoryColor(type->category);
+    graphics.FillRoundRect(lively ? color : theme::outline, area, 6);
+    graphics.FillRoundRect(isHovered ? theme::raisedHover : theme::panel, area.GetReducedFromTop(4), 2, 2, 6, 6);
+    graphics.DrawRoundRect(isSelected || isTarget ? theme::accent : theme::outline, area, 6, nullptr,
+                           isSelected || isTarget ? 2.0f : 1.0f);
+
+    if (hasLamp(block.id))
+    {
+        const auto lamp = lampArea(area);
+        const auto lampX = lamp.MW() - 1, lampY = lamp.MH() + 3;
+        const auto lampHovered = !dragging && hovered == Hit{Part::Lamp, block.id};
+        if (active)
+            graphics.FillCircle(theme::accent, lampX, lampY, 4);
+        graphics.DrawCircle(active || lampHovered ? theme::accent : theme::faint, lampX, lampY, 4);
+    }
+
+    // The name in one or two lines, broken at a space or slash
+    const auto& textColor = lively ? theme::text : theme::dimmed;
+    const auto font = theme::font(13.5f, textColor);
+    const auto title = titleOf(block.id);
+    const auto width = area.W() - 10;
+    const auto fits = [&](const std::string& text)
+    {
+        IRECT measured;
+        return graphics.MeasureText(font, text.c_str(), measured) <= width;
+    };
+    const auto texts = area.GetReducedFromTop(17).GetReducedFromBottom(5);
+    const auto hasValues = isPath(block.id);
+    if (hasValues || fits(title))
+        graphics.DrawText(font, fitText(graphics, font, title, width).c_str(), hasValues ? texts.GetFromTop(15) : texts);
+    else
+    {
+        auto split = title.size();
+        for (size_t i = 1; i < title.size(); ++i)
+            if ((title[i - 1] == ' ' || title[i - 1] == '/' || title[i - 1] == '-') && fits(title.substr(0, i)))
+                split = i;
+        if (split == title.size())
+            graphics.DrawText(font, fitText(graphics, font, title, width).c_str(), texts);
+        else
+        {
+            graphics.DrawText(font, title.substr(0, split).c_str(), texts.GetFromTop(15));
+            graphics.DrawText(font, fitText(graphics, font, title.substr(split), width).c_str(), texts.GetFromBottom(15));
+        }
+    }
+    if (hasValues)
+        drawPathValues(graphics, block.id, texts.GetFromBottom(15), theme::dimmed);
+
+    // Sends to the auxiliary outputs
+    std::string sends;
+    for (const auto& connection : graph.connections())
+        if (connection.from == block.id)
+            if (const auto bus = AudioGraph::outputBus(connection.to); bus > 0)
+                sends += (sends.empty() ? "Aux " : ", ") + std::to_string(bus);
+#ifndef AU_API
+    if (!sends.empty())
+    {
+        const auto tag = area.GetFromBottom(13).GetVShifted(12).GetMidHPadded(24 + float(sends.size()));
+        graphics.FillRoundRect(theme::accentDark, tag, 4);
+        graphics.DrawText(theme::font(11.5f), sends.c_str(), tag);
+    }
+#endif
+
+    if (!isOutput)
+    {
+        const auto port = portOf(area);
+        const auto lit =
+            (!dragging && hovered == Hit{Part::Port, block.id}) || (dragging && pressed == Hit{Part::Port, block.id});
+        graphics.FillCircle(lit ? theme::accent : theme::dimmed, port.x, port.y, lit ? 6.0f : 3.5f);
+    }
+}
+
+void RoutingView::drawPathValues(IGraphics& graphics, const std::string& id, const IRECT& area, const IColor& color)
+{
+    char text[48];
+    const auto level = host.valueOf(id + "/level"), pan = std::round(host.valueOf(id + "/pan"));
+    std::snprintf(text, sizeof text, "%.1f dB", std::round(level * 10) / 10 + 0.0);
+    std::string values = isActive(id) ? text : "Muted";
+    if (pan != 0)
+        values += (pan < 0 ? " L" : " R") + std::to_string(int(std::abs(pan)));
+    if (host.valueOf(id + "/invert") >= 0.5)
+        values += " \xC3\x98"; // the usual sign for inverted phase
+    const auto font = theme::font(12, color);
+    graphics.DrawText(font, fitText(graphics, font, values, area.W() - 6).c_str(), area);
+}
+
+// ================= Mouse and keyboard =================
+
+void RoutingView::OnMouseDown(float x, float y, const IMouseMod& mod)
+{
+    pressed = hitAt(x, y);
+    dragging = false;
+    startX = mouseX = x;
+    startY = mouseY = y;
+    if (mod.R && !pressed.id.empty())
+        openBlockMenu(pressed.id, x, y);
+    else if (mod.R && pressed.part == Part::Plus)
+        openPlusMenu(layout.wires[pressed.wire]);
+}
+
+void RoutingView::OnMouseDrag(float x, float y, float dX, float dY, const IMouseMod& mod)
+{
+    if (mod.R || menuOpen)
+        return;
+    mouseX = x;
+    mouseY = y;
+    if (!dragging && distance(x, y, startX, startY) < 5)
+        return;
+    if (pressed.part == Part::Lamp) // the lamp is part of the block when it is dragged
+        pressed.part = Part::Block;
+    const auto isModule = graph.find(pressed.id) != nullptr;
+    dragging = pressed.part == Part::Port || pressed.part == Part::Background || (pressed.part == Part::Block && isModule);
+    if (pressed.part == Part::Background)
+    {
+        scroll.x -= dX;
+        scroll.y -= dY;
+        limitScroll();
+    }
+    SetDirty(false);
+}
+
+void RoutingView::OnMouseUp(float x, float y, const IMouseMod& mod)
+{
+    const auto wasDragging = std::exchange(dragging, false);
+    SetDirty(false);
+    if (mod.R || menuOpen)
+        return;
+
+    if (wasDragging && pressed.part == Part::Block)
+    {
+        if (const auto wire = dropWireAt(x, y); wire >= 0)
+            host.changeRouting([id = pressed.id, target = layout.wires[size_t(wire)].connection](AudioGraph& changed)
+                               { return editing::moveInto(changed, id, target) ? id : std::string(); });
+        return;
+    }
+    if (wasDragging && pressed.part == Part::Port)
+    {
+        if (const auto target = pathTargetAt(x, y); !target.empty())
+            host.changeRouting([this, id = pressed.id, target](AudioGraph& changed)
+                               { return editing::addPath(changed, host.modules(), id, target); });
+        return;
+    }
+    if (wasDragging || hitAt(x, y) != pressed)
+        return;
+
+    switch (pressed.part)
+    {
+        case Part::Lamp: host.toggle(lampAddress(pressed.id)); break;
+        case Part::Plus: openPlusMenu(layout.wires[pressed.wire]); break;
+        case Part::Block:
+        case Part::Port:
+            if (pressed.id != AudioGraph::kMainOutput)
+                host.select(pressed.id == AudioGraph::kInput ? gtr::Engine::kTunerId : pressed.id);
+            break;
+        case Part::Background: break;
+    }
+}
+
+void RoutingView::OnMouseOver(float x, float y, const IMouseMod& mod)
+{
+    IControl::OnMouseOver(x, y, mod);
+    if (auto hit = hitAt(x, y); hit != hovered)
+    {
+        hovered = std::move(hit);
+        SetDirty(false);
+    }
+}
+
+void RoutingView::OnMouseOut()
+{
+    hovered = {};
+    IControl::OnMouseOut();
+}
+
+void RoutingView::OnMouseWheel(float, float, const IMouseMod& mod, float d)
+{
+    const auto before = scroll;
+    if (!mod.S)
+        scroll.y -= d * 30;
+    limitScroll();
+    if (mod.S || scroll.y == before.y)
+        scroll.x -= d * 30;
+    limitScroll();
+    SetDirty(false);
+}
+
+bool RoutingView::OnKeyDown(float, float, const IKeyPress& key)
+{
+    if (key.VK != kVK_DELETE && key.VK != kVK_BACK)
+        return false;
+    if (graph.find(host.selected()) == nullptr)
+        return false;
+    const auto id = host.selected();
+    host.changeRouting([id](AudioGraph& changed) { return editing::remove(changed, id) ? id : std::string(); });
+    return true;
+}
+
+// ================= Menus =================
+
+void RoutingView::addItem(IPopupMenu& target, const std::string& text, Action action, bool isEnabled)
+{
+    target.AddItem(new IPopupMenu::Item(text.c_str(), isEnabled ? IPopupMenu::Item::kNoFlags : IPopupMenu::Item::kDisabled,
+                                        int(actions.size())));
+    actions.push_back(std::move(action));
+}
+
+void RoutingView::addModuleItems(IPopupMenu& target, const std::function<void(const gtr::ModuleInfo&)>& chosen,
+                                 const gtr::ModuleInfo* without)
+{
+    using enum gtr::ModuleCategory;
+    const auto all = host.modules().modules();
+    for (const auto category : {Effect, Amplifier, Cabinet, Utility})
+    {
+        auto isFirst = true;
+        for (const auto& type : all)
+        {
+            if (type.category != category || (without != nullptr && type.typeId == without->typeId))
+                continue;
+            if (std::exchange(isFirst, false))
+                target.AddItem(theme::categoryName(category), -1, IPopupMenu::Item::kTitle);
+            addItem(target, type.name, [chosen, type] { chosen(type); });
+        }
+    }
+}
+
+void RoutingView::addSubmenu(const std::string& text, const std::function<void(const gtr::ModuleInfo&)>& chosen,
+                             const gtr::ModuleInfo* without)
+{
+    auto* submenu = new IPopupMenu(); // the menu deletes it
+    addModuleItems(*submenu, chosen, without);
+    menu.AddItem(text.c_str(), submenu);
+}
+
+void RoutingView::openMenu(const IRECT& area)
+{
+    menuOpen = true;
+    GetUI()->CreatePopupMenu(*this, menu, area);
+}
+
+void RoutingView::OnPopupMenuSelection(IPopupMenu* chosenMenu, int)
+{
+    menuOpen = false;
+    const auto* item = chosenMenu != nullptr ? chosenMenu->GetChosenItem() : nullptr;
+    if (item == nullptr || item->GetTag() < 0 || item->GetTag() >= int(actions.size()))
+        return;
+    const auto action = actions[size_t(item->GetTag())];
+    action();
+}
+
+void RoutingView::openPlusMenu(const RoutingLayout::Wire& wire)
+{
+    menu.Clear();
+    actions.clear();
+    const auto connection = wire.connection;
+    addModuleItems(menu, [this, connection](const gtr::ModuleInfo& type)
+                   { host.changeRouting([&](AudioGraph& changed) { return editing::insertInto(changed, connection, type); }); });
+    menu.AddSeparator();
+    addItem(
+        menu, "Remove this connection",
+        [this, connection]
+        {
+            host.changeRouting([&](AudioGraph& changed)
+                               { return changed.disconnect(connection.from, connection.to) ? host.selected() : std::string(); });
+        },
+        editing::canDisconnect(graph, connection));
+    const auto plus = plusOf(wire);
+    openMenu(IRECT(plus.x - 9, plus.y - 9, plus.x + 9, plus.y + 9));
+}
+
+void RoutingView::openReplaceMenu(const std::string& nodeId, const IRECT& area)
+{
+    menu.Clear();
+    actions.clear();
+    addModuleItems(
+        menu, [this, nodeId](const gtr::ModuleInfo& type)
+        { host.changeRouting([&](AudioGraph& changed) { return editing::replace(changed, host.modules(), nodeId, type); }); },
+        typeOf(nodeId));
+    openMenu(area);
+}
+
+void RoutingView::openBlockMenu(const std::string& id, float x, float y)
+{
+    menu.Clear();
+    actions.clear();
+    const auto isModule = graph.find(id) != nullptr;
+    const auto change = [this](std::function<std::string(AudioGraph&)> edit)
+    { return [this, edit = std::move(edit)] { host.changeRouting(edit); }; };
+
+    if (isModule)
+    {
+        host.select(id);
+        addItem(menu, isPath(id) ? (isActive(id) ? "Mute" : "Unmute") : (isActive(id) ? "Bypass" : "Switch On"),
+                [this, id] { host.toggle(lampAddress(id)); });
+        addSubmenu(
+            "Replace With", [this, id](const gtr::ModuleInfo& type)
+            { host.changeRouting([&](AudioGraph& changed) { return editing::replace(changed, host.modules(), id, type); }); },
+            typeOf(id));
+    }
+    if (id != AudioGraph::kInput)
+        addSubmenu("Insert Before", [this, id](const gtr::ModuleInfo& type)
+                   { host.changeRouting([&](AudioGraph& changed) { return editing::insertBefore(changed, id, type); }); });
+    if (id != AudioGraph::kMainOutput)
+        addSubmenu("Insert After", [this, id](const gtr::ModuleInfo& type)
+                   { host.changeRouting([&](AudioGraph& changed) { return editing::insertAfter(changed, id, type); }); });
+    if (isModule)
+    {
+        const auto inPath = editing::isInParallelPath(graph, id);
+        menu.AddSeparator();
+        addItem(menu, "Add Parallel Path",
+                change([this, id](AudioGraph& changed) { return editing::addPathBeside(changed, host.modules(), id); }));
+        addItem(menu, inPath ? "Duplicate Path" : "Duplicate in Parallel",
+                change([this, id](AudioGraph& changed) { return editing::duplicatePath(changed, host.modules(), id); }));
+        menu.AddSeparator();
+        addItem(menu, "Remove", change([id](AudioGraph& changed) { return editing::remove(changed, id) ? id : std::string(); }));
+        addItem(menu, "Remove Path",
+                change([id](AudioGraph& changed) { return editing::removePath(changed, id) ? id : std::string(); }), inPath);
+    }
+    openMenu(IRECT(x, y, x, y));
+}

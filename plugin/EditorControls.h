@@ -1,0 +1,139 @@
+#pragma once
+
+#include "EditorHost.h"
+#include "gtr/dsp/Tuner.h"
+
+#include <functional>
+#include <string>
+
+/** Shortens a text with "..." until it fits. */
+std::string fitText(iplug::igraphics::IGraphics& graphics, const iplug::igraphics::IText& font, const std::string& text,
+                    float width);
+
+/** A flat button that calls a function when it is released. */
+class TextButton final : public iplug::igraphics::IControl
+{
+public:
+    TextButton(const iplug::igraphics::IRECT& bounds, std::string label, std::function<void()> action, bool lit = false,
+               bool enabled = true);
+
+    void Draw(iplug::igraphics::IGraphics& graphics) override;
+    void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
+    void OnMouseUp(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
+
+private:
+    const std::string label;
+    const std::function<void()> action;
+    const bool lit, enabled;
+    bool pressed = false;
+};
+
+/** What a control needs to know about its parameter. */
+struct ParameterBinding
+{
+    gtr::ParameterInfo info;
+    int slot = -1;         ///< Host parameter. Without one `set` receives the changes.
+    double normalized = 0; ///< Current value.
+    double defaultNormalized = 0;
+    std::function<void(double normalized)> set;
+};
+
+/** Shared by the three controls below. A binding with a slot is connected to the host parameter, so that iPlug2 handles
+    automation. The other ones only exist when all slots are in use. */
+class ParameterControl : public iplug::igraphics::IKnobControlBase
+{
+public:
+    ParameterControl(const iplug::igraphics::IRECT& bounds, ParameterBinding parameter);
+
+    void OnMouseDblClick(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
+    void OnMouseOver(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
+
+protected:
+    void drawLabel(iplug::igraphics::IGraphics& graphics);
+    /** In the unit of the parameter. */
+    [[nodiscard]] double plainValue() const { return binding.info.fromNormalized(GetValue()); }
+
+    const ParameterBinding binding;
+};
+
+/** Drag to turn, with Shift or Ctrl for small steps. A double click resets, a click on the number edits it. */
+class Knob final : public ParameterControl
+{
+public:
+    Knob(const iplug::igraphics::IRECT& bounds, ParameterBinding parameter, EditorHost& editorHost);
+
+    void Draw(iplug::igraphics::IGraphics& graphics) override;
+    void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
+    void OnMouseDrag(float x, float y, float dX, float dY, const iplug::igraphics::IMouseMod& mod) override;
+
+private:
+    [[nodiscard]] iplug::igraphics::IRECT valueArea() const { return mRECT.GetFromBottom(22); }
+
+    EditorHost& host;
+};
+
+/** An on/off switch. */
+class Switch final : public ParameterControl
+{
+public:
+    using ParameterControl::ParameterControl;
+
+    void Draw(iplug::igraphics::IGraphics& graphics) override;
+    void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
+    void OnMouseUp(float, float, const iplug::igraphics::IMouseMod&) override {}
+    void OnMouseDrag(float, float, float, float, const iplug::igraphics::IMouseMod&) override {}
+    void OnMouseWheel(float, float, const iplug::igraphics::IMouseMod&, float) override {}
+    void OnMouseDblClick(float x, float y, const iplug::igraphics::IMouseMod& mod) override { OnMouseDown(x, y, mod); }
+};
+
+/** All choices below each other. Lists that are too long for this scroll with the mouse wheel. */
+class ChoiceList final : public ParameterControl
+{
+public:
+    using ParameterControl::ParameterControl;
+
+    void Draw(iplug::igraphics::IGraphics& graphics) override;
+    void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
+    void OnMouseUp(float, float, const iplug::igraphics::IMouseMod&) override {}
+    void OnMouseDrag(float, float, float, float, const iplug::igraphics::IMouseMod&) override {}
+    void OnMouseWheel(float x, float y, const iplug::igraphics::IMouseMod& mod, float d) override;
+    void OnMouseDblClick(float x, float y, const iplug::igraphics::IMouseMod& mod) override { OnMouseDown(x, y, mod); }
+
+private:
+    static constexpr int kVisible = 4;
+    [[nodiscard]] int count() const { return int(binding.info.choices.size()); }
+    [[nodiscard]] int firstVisible() const;
+    [[nodiscard]] iplug::igraphics::IRECT rowArea(int row) const;
+};
+
+/** Note name and a scale from -50 to 50 cents. */
+class TunerDisplay final : public iplug::igraphics::IControl
+{
+public:
+    explicit TunerDisplay(const iplug::igraphics::IRECT& bounds) : IControl(bounds) { mIgnoreMouse = true; }
+
+    void show(bool isOn, const gtr::Tuner::Reading& newReading);
+    void Draw(iplug::igraphics::IGraphics& graphics) override;
+
+private:
+    bool on = false;
+    gtr::Tuner::Reading reading;
+};
+
+/** Invisible. iPlug2 needs a control that receives the text of a text field. */
+class TextReceiver final : public iplug::igraphics::IControl
+{
+public:
+    TextReceiver() : IControl(iplug::igraphics::IRECT())
+    {
+        mIgnoreMouse = true;
+        SetTextEntryLength(40);
+    }
+
+    void ask(const iplug::igraphics::IRECT& area, const std::string& text, std::function<void(const std::string&)> callback);
+    void Draw(iplug::igraphics::IGraphics&) override {}
+    void OnTextEntryCompletion(const char* text, int) override;
+
+private:
+    std::function<void(const std::string&)> done;
+};

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Graphical editor: the signal flow is shown as blocks. Modules can be inserted, moved, replaced, renamed and removed, parallel paths added and copied, with undo and redo
 - New effect Swedish Chainsaw: component-level model of the heavy metal pedal behind the Swedish death metal sound, with the preset `swedish_death.json`
 
 ## 0.1.0

@@ -2,9 +2,15 @@
 
 #include "IPlug_include_in_plug_hdr.h"
 #include "IControls.h"
+#include "EditorHost.h"
+#include "RoutingView.h"
 #include "gtr/Engine.h"
 
 #include <string>
+#include <vector>
+
+class TextReceiver;
+class TunerDisplay;
 
 /**
     The iPlug2 plugin around gtr::Engine. It only translates: audio buffers, parameters and saved states on one side,
@@ -14,7 +20,7 @@
     have real names and ranges. The rest is called "Slot n" and serves modules that a preset adds, because hosts do not
     expect the list to change.
 */
-class GuitarPlugin final : public iplug::Plugin
+class GuitarPlugin final : public iplug::Plugin, private EditorHost
 {
 public:
     explicit GuitarPlugin(const iplug::InstanceInfo& info);
@@ -34,19 +40,49 @@ private:
     void copyEngineValuesToParameters();
     [[nodiscard]] const gtr::ParameterEntry* entryOfSlot(int slot) const;
     gtr::Status load(const gtr::Preset& preset);
+    /** After every change of the graph. */
+    void synchronizeHost();
 
     // ---- Editor.cpp ----
     void layOut(iplug::igraphics::IGraphics* graphics);
-    void layOutNode(iplug::igraphics::IGraphics* graphics, const iplug::igraphics::IRECT& area);
+    void layOutHeader(iplug::igraphics::IGraphics* graphics, const iplug::igraphics::IRECT& area);
+    void layOutModule(iplug::igraphics::IGraphics* graphics, const iplug::igraphics::IRECT& area);
+    void layOutParameter(iplug::igraphics::IGraphics* graphics, const iplug::igraphics::IRECT& area,
+                         const gtr::ParameterEntry& entry);
+    void forgetControls();
+    void updateEditor();
     void updateTexts();
+    void setFromEditor(int slot, double normalized);
+
     void askForPresetToLoad();
     void askForPresetToSave();
-    void askForImpulseResponse(const std::string& nodeId, const gtr::PropertyInfo& property);
+    void askForFile(const std::string& nodeId, const gtr::PropertyInfo& property);
+    void askForLabel(const iplug::igraphics::IRECT& area, const std::string& nodeId, const std::string& current);
+
+    bool applyRouting(const gtr::AudioGraph& graph);
+    void stepThroughHistory(std::vector<gtr::AudioGraph>& from, std::vector<gtr::AudioGraph>& to);
+    void selectSomethingThatExists();
+
+    // EditorHost
+    [[nodiscard]] const gtr::ModuleRegistry& modules() const override { return registry(); }
+    [[nodiscard]] double valueOf(const std::string& address) const override;
+    void toggle(const std::string& address) override;
+    [[nodiscard]] const std::string& selected() const override { return selectedNode; }
+    void select(const std::string& nodeId) override;
+    void changeRouting(const std::function<std::string(gtr::AudioGraph&)>& change) override;
+    void askForText(const iplug::igraphics::IRECT& area, const std::string& text,
+                    std::function<void(const std::string&)> done) override;
 
     gtr::Engine engine{registry()};
 
     std::string selectedNode = "amp_a", message;
-    bool layoutOutdated = false; ///< Set by controls, which must not be deleted while they handle a click.
-    iplug::igraphics::ITextControl* tunerText = nullptr;
-    iplug::igraphics::ITextControl* statusText = nullptr;
+    std::vector<gtr::AudioGraph> undoSteps, redoSteps;
+    RoutingView::Scroll routingScroll;
+    bool layoutOutdated = false; ///< The controls are rebuilt when none of them is in use, see updateEditor().
+
+    // Belong to the window, nullptr while it is closed
+    iplug::igraphics::ITextControl *statusText = nullptr, *latencyText = nullptr;
+    TunerDisplay *headerTuner = nullptr, *largeTuner = nullptr;
+    RoutingView* routingView = nullptr;
+    TextReceiver* textReceiver = nullptr;
 };

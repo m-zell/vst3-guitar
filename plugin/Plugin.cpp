@@ -143,13 +143,19 @@ gtr::Status GuitarPlugin::load(const gtr::Preset& preset)
     auto status = engine.loadPreset(preset);
     if (!status)
         return status;
+    synchronizeHost();
+    undoSteps.clear();
+    redoSteps.clear();
+    selectSomethingThatExists();
+    layoutOutdated = true;
+    return status;
+}
+
+void GuitarPlugin::synchronizeHost()
+{
     copyEngineValuesToParameters();
     OnParamReset(kPresetRecall); // replaces host values that were still waiting for the engine
     SetLatency(engine.latencySamples());
-    if (preset.graph.find(selectedNode) == nullptr && !preset.graph.nodes().empty())
-        selectedNode = preset.graph.nodes().front().id;
-    layoutOutdated = true;
-    return status;
 }
 
 // ================= Sound =================
@@ -168,15 +174,5 @@ void GuitarPlugin::ProcessBlock(sample** inputs, sample** outputs, int numFrames
 void GuitarPlugin::OnIdle()
 {
     engine.housekeeping();
-    if (GetUI() == nullptr)
-        return;
-    if (layoutOutdated)
-    {
-        layoutOutdated = false;
-        GetUI()->RemoveAllControls();
-        layOut(GetUI());
-        SendCurrentParamValuesFromDelegate();
-        GetUI()->SetAllControlsDirty();
-    }
-    updateTexts();
+    updateEditor();
 }

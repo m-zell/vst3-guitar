@@ -20,7 +20,8 @@ The choice can be reversed. `plugin/` is the only folder that knows iPlug2, and 
  Host ── VST3 / Audio Unit
           │
  plugin/  Plugin.cpp   host parameters, state, latency, buses
-          Editor.cpp   controls, built from the module descriptions
+          Editor.cpp   window, controls built from the module descriptions, undo
+          RoutingView  the signal flow, drawn and edited with the mouse
           │
           │  gtr::Engine
  ─────────┼──────────────────────────────────────────────────────
@@ -55,6 +56,12 @@ The tuner is part of the engine and not of the graph, so nothing can be placed i
 - **Outputs** are `output.main` and `output.aux1` to `output.aux4`, all stereo. An amp that is connected to its own output instead of the sum appears separately in the host.
 
 Every signal is stereo and in 32-bit float. A mono input feeds both sides.
+
+### Editing the graph
+
+`gtr::editing` in `graph/GraphEditing.h` contains the changes that a user makes: insert, move, replace, remove, add or copy a path. They are functions on the plain `AudioGraph` and never leave a loop or a dead end behind, which the tests check with random sequences. If the last module of a parallel path is removed, the path disappears with it, because a bare wire would suddenly let the dry signal through.
+
+`plugin/RoutingLayout` calculates the position of every block from the connections, so presets contain no coordinates. The editor works on a copy of the graph, passes the result to `Engine::setGraph()` and then builds its controls again. Controls keep no pointers to modules, because these can disappear with any change.
 
 ## Threads
 
@@ -120,6 +127,5 @@ Impulse responses are cut to 0.2 seconds, resampled to the project and normalise
 ## Next steps
 
 1. Tune the amps and effects by ear against recordings, and add recorded impulse responses with a clear licence
-2. An editor in which modules are arranged and connected graphically. `Engine::setGraph()` already does the work behind it.
-3. Tempo sync from the host, delay and reverb, a noise gate
-4. Signing and notarisation
+2. Tempo sync from the host, delay and reverb, a noise gate
+3. Signing and notarisation
