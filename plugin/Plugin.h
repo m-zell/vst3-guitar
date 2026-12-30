@@ -2,16 +2,15 @@
 
 #include "IPlug_include_in_plug_hdr.h"
 #include "IControls.h"
+#include "EditorControls.h"
 #include "EditorHost.h"
 #include "RoutingView.h"
 #include "gtr/Engine.h"
 #include "gtr/state/RigTemplates.h"
 
+#include <chrono>
 #include <string>
 #include <vector>
-
-class TextReceiver;
-class TunerDisplay;
 
 /**
     The iPlug2 plugin around gtr::Engine. It only translates: audio buffers, parameters and saved states on one side,
@@ -73,11 +72,13 @@ private:
     void remember(HistoryStep step);
     void stepThroughHistory(std::vector<HistoryStep>& from, std::vector<HistoryStep>& to);
     void selectSomethingThatExists();
+    void updateOutputLevels();
 
     // EditorHost
     [[nodiscard]] const gtr::ModuleRegistry& modules() const override { return registry(); }
     [[nodiscard]] double valueOf(const std::string& address) const override;
     void toggle(const std::string& address) override;
+    [[nodiscard]] bool outputHasClipped() const override { return outputLevels.clipped; }
     [[nodiscard]] const std::string& selected() const override { return selectedNode; }
     void select(const std::string& nodeId) override;
     void changeRouting(const std::function<std::string(gtr::AudioGraph&)>& change) override;
@@ -90,11 +91,14 @@ private:
     std::string currentTemplate; ///< Id of the template that was chosen last, also after changes to it.
     std::vector<HistoryStep> undoSteps, redoSteps;
     RoutingView::Scroll routingScroll;
+    OutputLevels outputLevels;
+    std::chrono::steady_clock::time_point lastLevelUpdate = std::chrono::steady_clock::now();
     bool layoutOutdated = false; ///< The controls are rebuilt when none of them is in use, see updateEditor().
 
     // Belong to the window, nullptr while it is closed
     iplug::igraphics::ITextControl *statusText = nullptr, *latencyText = nullptr;
     TunerDisplay *headerTuner = nullptr, *largeTuner = nullptr;
+    LevelMeter* levelMeter = nullptr;
     RoutingView* routingView = nullptr;
     TextReceiver* textReceiver = nullptr;
 };

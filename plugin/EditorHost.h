@@ -23,6 +23,9 @@ public:
     /** Like a click on a switch: the host records it as automation. */
     virtual void toggle(const std::string& address) = 0;
 
+    /** Whether the main output exceeded 0 dB since the warning was reset. */
+    [[nodiscard]] virtual bool outputHasClipped() const = 0;
+
     [[nodiscard]] virtual const std::string& selected() const = 0;
     virtual void select(const std::string& nodeId) = 0;
 

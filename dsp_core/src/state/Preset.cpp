@@ -54,6 +54,7 @@ std::string presetToJson(const Preset& preset)
     if (!preset.rigTemplate.empty())
         json["template"] = preset.rigTemplate;
     json["tuner"] = stateToJson(preset.tuner);
+    json["output"] = stateToJson(preset.output);
 
     auto& nodes = json["graph"]["nodes"] = Json::array();
     for (const auto& node : preset.graph.nodes())
@@ -91,6 +92,8 @@ Status presetFromJson(const std::string& text, Preset& result)
         preset.rigTemplate = json.value("template", std::string());
         if (json.contains("tuner"))
             preset.tuner = stateFromJson(json.at("tuner"));
+        if (json.contains("output"))
+            preset.output = stateFromJson(json.at("output"));
         for (const auto& entry : json.at("graph").at("nodes"))
         {
             auto& node = preset.graph.addNode(entry.at("id").get<std::string>(), entry.at("type").get<std::string>(),

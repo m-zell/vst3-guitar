@@ -107,7 +107,7 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
     const auto graph = engine.graph();
     const auto* node = graph.find(selectedNode);
     const auto* type = node != nullptr ? registry().find(node->type) : nullptr;
-    const auto isTuner = selectedNode == gtr::Engine::kTunerId;
+    const auto isTuner = selectedNode == gtr::Engine::kTunerId, isOutput = selectedNode == gtr::Engine::kOutputId;
 
     // ---- Name and actions ----
     auto header = area.GetFromTop(26);
@@ -129,6 +129,7 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
         addButton(80, "Replace...", [this, id, replaceArea] { routingView->openReplaceMenu(id, replaceArea); });
     }
 #ifndef AU_API // which has no auxiliary outputs
+    if (!isOutput)
     {
         const auto source = isTuner ? std::string(AudioGraph::kInput) : selectedNode;
         header = header.GetReducedFromRight(14);
@@ -154,7 +155,10 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
     }
 #endif
 
-    const auto typeName = isTuner ? std::string("Tuner") : type != nullptr ? type->name : std::string();
+    const auto typeName = isTuner           ? std::string("Tuner")
+                          : isOutput        ? std::string("Master Output")
+                          : type != nullptr ? type->name
+                                            : std::string();
     const auto title = node != nullptr && !node->label.empty() ? node->label : typeName;
     const auto titleFont = theme::font(22, theme::text, EAlign::Near);
     IRECT measured;
@@ -169,7 +173,10 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
                                                { askForLabel(titleArea.GetFromLeft(200), id, title); }));
         header = header.GetReducedFromLeft(72);
     }
-    const auto subtitle = isTuner ? std::string("always first") : title != typeName ? typeName : std::string();
+    const auto subtitle = isTuner             ? std::string("always first")
+                          : isOutput          ? std::string("volume of the whole rig, always last")
+                          : title != typeName ? typeName
+                                              : std::string();
     const auto subtitleFont = theme::font(14, theme::dimmed, EAlign::Near);
     if (header.W() > 40 && !subtitle.empty())
         graphics->AttachControl(
@@ -224,6 +231,13 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
         largeTuner = new TunerDisplay(controls.GetReducedFromLeft(width * float(parameters.size()) + 30).GetFromTop(height));
         graphics->AttachControl(largeTuner);
     }
+    if (isOutput)
+    {
+        const auto place = controls.GetReducedFromLeft(width * float(parameters.size()) + 30);
+        levelMeter = new LevelMeter(place.GetFromLeft(std::min(place.W(), 520.0f)).GetFromTop(100), outputLevels,
+                                    [this] { outputLevels.reset(); });
+        graphics->AttachControl(levelMeter);
+    }
 }
 
 void GuitarPlugin::layOutParameter(IGraphics* graphics, const IRECT& area, const gtr::ParameterEntry& entry)
@@ -232,9 +246,8 @@ void GuitarPlugin::layOutParameter(IGraphics* graphics, const IRECT& area, const
     binding.info = entry.parameter->info();
     binding.slot = entry.slot;
     binding.normalized = entry.parameter->normalized();
-    binding.defaultNormalized = entry.slot >= 0 && entry.slot < engine.numPinnedSlots()
-                                    ? GetParam(entry.slot)->GetDefault(true) // as in the default rig
-                                    : binding.info.toNormalized(binding.info.defaultValue);
+    binding.defaultNormalized = engine.isPinned(entry.slot) ? GetParam(entry.slot)->GetDefault(true) // as in the default rig
+                                                            : binding.info.toNormalized(binding.info.defaultValue);
     binding.set = [this, address = entry.address](double normalized)
     {
         if (auto* parameter = engine.findParameter(address))
@@ -254,6 +267,7 @@ void GuitarPlugin::forgetControls()
 {
     statusText = latencyText = nullptr;
     headerTuner = largeTuner = nullptr;
+    levelMeter = nullptr;
     routingView = nullptr;
     textReceiver = nullptr;
 }
@@ -300,6 +314,8 @@ void GuitarPlugin::updateTexts()
     for (auto* display : {headerTuner, largeTuner})
         if (display != nullptr)
             display->show(tunerIsOn, reading);
+    if (levelMeter != nullptr)
+        levelMeter->show(outputLevels);
 
     // What the selected module reports is newer than the last message
     const auto* module = engine.module(selectedNode);
@@ -309,6 +325,14 @@ void GuitarPlugin::updateTexts()
                                         : "Click + to insert a module.  Click the fork below it to split the signal into a "
                                           "parallel path.  Drag a block to move it.  Right-click for more.");
     show(latencyText, "Latency " + std::to_string(engine.latencySamples()) + " samples");
+}
+
+void GuitarPlugin::updateOutputLevels()
+{
+    // Also while the window is closed, so that it shows an overload when it opens
+    const auto now = std::chrono::steady_clock::now();
+    outputLevels.update(engine.takeOutputPeaks(), std::chrono::duration<double>(now - lastLevelUpdate).count());
+    lastLevelUpdate = now;
 }
 
 // ================= EditorHost =================
@@ -386,7 +410,7 @@ void GuitarPlugin::changeRouting(const std::function<std::string(AudioGraph&)>& 
         return;
     remember(step);
 
-    if (after.find(toSelect) != nullptr || toSelect == gtr::Engine::kTunerId)
+    if (after.find(toSelect) != nullptr || toSelect == gtr::Engine::kTunerId || toSelect == gtr::Engine::kOutputId)
         selectedNode = toSelect;
     else
         for (const auto& connection : before.connections()) // it was removed, so go to what was in front of it
@@ -454,7 +478,7 @@ bool GuitarPlugin::applyRouting(const AudioGraph& graph)
 
 void GuitarPlugin::selectSomethingThatExists()
 {
-    if (engine.module(selectedNode) == nullptr)
+    if (engine.module(selectedNode) == nullptr && selectedNode != gtr::Engine::kOutputId)
         selectedNode = gtr::Engine::kTunerId;
 }
 

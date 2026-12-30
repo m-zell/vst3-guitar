@@ -24,6 +24,7 @@ void Engine::prepare(double newSampleRate)
         return reset();
     sampleRate = newSampleRate;
     tuner.prepare(sampleRate, kEngineBlockSize);
+    output.prepare(sampleRate, kEngineBlockSize);
     for (const auto& node : nodes)
         node->prepare(sampleRate);
     publishPlan();
@@ -58,6 +59,7 @@ void Engine::process(const Sample* const* inputs, int numInputs, Sample* const* 
         for (size_t bus = 0; bus < buses.size(); ++bus)
             buses[bus] = outputStorage[bus].view(frames);
         processor.process(input, buses);
+        output.process(buses[0]);
 
         for (int channel = 0; channel < numOutputs; ++channel)
         {
@@ -78,12 +80,13 @@ template void Engine::process(const double* const*, int, double* const*, int, in
 void Engine::reset() noexcept
 {
     tuner.reset();
+    output.reset();
     processor.reset();
 }
 
 void Engine::setHostValue(int slot, double normalized) noexcept
 {
-    if (slot < 0 || slot >= kNumSlots)
+    if (slot < 0 || slot >= kNumHostSlots)
         return;
     auto& value = hostValues[size_t(slot)];
     value.normalized.store(float(normalized), std::memory_order_relaxed);
@@ -113,7 +116,10 @@ Status Engine::loadPreset(const Preset& preset)
     map.restore(preset.hostSlots);
     auto status = install(preset.graph, std::move(map));
     if (status)
+    {
         (void)tuner.loadState(preset.tuner);
+        (void)output.loadState(preset.output);
+    }
     return status;
 }
 
@@ -198,8 +204,10 @@ void Engine::rebuildEntries(HostParameterMap& map)
     std::vector<std::string> addresses;
     for (const auto& entry : entries)
         addresses.push_back(entry.address);
-    const auto slots = map.assign(addresses);
-    slotTargets.assign(size_t(kNumSlots), nullptr);
+    auto slots = map.assign(addresses);
+    addAll(kOutputId, output.info().name, output.parameters());
+    slots.push_back(kOutputLevelSlot);
+    slotTargets.assign(size_t(kNumHostSlots), nullptr);
     for (size_t i = 0; i < entries.size(); ++i)
     {
         entries[i].slot = slots[i];
@@ -231,7 +239,7 @@ AudioGraph Engine::graph() const
 
 Preset Engine::savePreset(std::string name) const
 {
-    return {std::move(name), tuner.saveState(), graph(), hostMap.save()};
+    return {std::move(name), tuner.saveState(), graph(), hostMap.save(), {}, output.saveState()};
 }
 
 Parameter* Engine::findParameter(std::string_view address) const noexcept

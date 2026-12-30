@@ -272,6 +272,87 @@ void TunerDisplay::Draw(IGraphics& graphics)
     graphics.DrawText(theme::font(13, theme::dimmed), text, mRECT.GetFromRight(size * 2.4f));
 }
 
+// ================= LevelMeter =================
+
+void OutputLevels::update(const std::array<float, 2>& peaks, double secondsSinceLastCall)
+{
+    constexpr double fallPerSecond = 24;
+    for (size_t channel = 0; channel < peaks.size(); ++channel)
+    {
+        const auto level = peaks[channel] > 0 ? std::max(kFloor, 20 * std::log10(peaks[channel])) : kFloor;
+        const auto fallen = decibels[channel] - float(fallPerSecond * std::clamp(secondsSinceLastCall, 0.0, 10.0));
+        decibels[channel] = std::max(level, fallen);
+        highest = std::max(highest, level);
+        clipped = clipped || peaks[channel] > 1.0f;
+    }
+}
+
+LevelMeter::LevelMeter(const IRECT& bounds, const OutputLevels& current, std::function<void()> reset)
+    : IControl(bounds), levels(current), onReset(std::move(reset))
+{
+    SetTooltip("Click to reset the highest level and the clip warning");
+}
+
+void LevelMeter::show(const OutputLevels& newLevels)
+{
+    if (levels == newLevels)
+        return;
+    levels = newLevels;
+    SetDirty(false);
+}
+
+void LevelMeter::OnMouseDown(float, float, const IMouseMod&)
+{
+    onReset();
+}
+
+void LevelMeter::Draw(IGraphics& graphics)
+{
+    constexpr float top = 6, warning = -6, barHeight = 12;
+    graphics.FillRoundRect(theme::canvas, mRECT, 4);
+    const auto inside = mRECT.GetPadded(-14, -10, -14, -8);
+
+    const auto header = inside.GetFromTop(22);
+    char text[40] = "Highest level  -";
+    if (levels.highest > OutputLevels::kFloor)
+        std::snprintf(text, sizeof text, "Highest level  %.1f dB", double(levels.highest) + 0.0);
+    graphics.DrawText(theme::font(14, theme::dimmed, EAlign::Near), text, header);
+    const auto lamp = header.GetFromRight(54);
+    graphics.FillRoundRect(levels.clipped ? theme::clip : theme::raised, lamp, 4);
+    graphics.DrawText(theme::font(13, levels.clipped ? theme::text : theme::faint), "CLIP", lamp);
+
+    const auto bars = inside.GetReducedFromTop(32).GetReducedFromLeft(16);
+    const auto x = [&](float decibels)
+    {
+        return bars.L +
+               bars.W() * (std::clamp(decibels, OutputLevels::kFloor, top) - OutputLevels::kFloor) / (top - OutputLevels::kFloor);
+    };
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto y = bars.T + float(channel) * (barHeight + 4);
+        graphics.DrawText(theme::font(12, theme::dimmed), channel == 0 ? "L" : "R",
+                          IRECT(inside.L, y, inside.L + 10, y + barHeight));
+        graphics.FillRect(theme::raised, IRECT(bars.L, y, bars.R, y + barHeight));
+        const auto level = levels.decibels[size_t(channel)];
+        const auto part = [&](const IColor& color, float from, float to)
+        {
+            if (level > from)
+                graphics.FillRect(color, IRECT(x(from), y, x(std::min(level, to)), y + barHeight));
+        };
+        part(theme::good, OutputLevels::kFloor, warning);
+        part(theme::accent, warning, 0);
+        part(theme::clip, 0, top);
+    }
+    const auto scaleTop = bars.T + 2 * barHeight + 7;
+    for (const auto mark : {-60, -48, -36, -24, -12, -6, 0, 6})
+    {
+        const auto position = x(float(mark));
+        graphics.DrawLine(mark == 0 ? theme::dimmed : theme::outline, position, scaleTop, position, scaleTop + 5, nullptr, 1);
+        graphics.DrawText(theme::font(12, mark == 0 ? theme::text : theme::dimmed), std::to_string(mark).c_str(),
+                          IRECT(position - 14, scaleTop + 6, position + 14, scaleTop + 20));
+    }
+}
+
 // ================= TextReceiver =================
 
 void TextReceiver::ask(const IRECT& area, const std::string& text, std::function<void(const std::string&)> callback)

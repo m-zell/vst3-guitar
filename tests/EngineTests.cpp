@@ -223,6 +223,7 @@ TEST_CASE("presets restore graph, parameters, tuner, file paths and host slots")
     engine.findParameter("preamp_a/treble")->setValue(8.25);
     engine.findParameter("chorus/bypass")->setValue(0);
     engine.findParameter("tuner/reference")->setValue(432);
+    engine.findParameter("output.main/level")->setValue(-4.5);
 
     TemporaryFile file("preset.json");
     auto saved = engine.savePreset("My Rig");
@@ -239,6 +240,7 @@ TEST_CASE("presets restore graph, parameters, tuner, file paths and host slots")
     CHECK(other.findParameter("preamp_a/treble")->value() == 8.25f);
     CHECK(other.findParameter("od2/drive")->value() == 7.5f);
     CHECK(other.findParameter("tuner/reference")->value() == 432);
+    CHECK(other.findParameter("output.main/level")->value() == -4.5f);
     CHECK(other.graph().connections() == engine.graph().connections());
 }
 
@@ -307,6 +309,103 @@ TEST_CASE("host values arrive while playing and while stopped")
     CHECK(engine.findParameter("preamp_a/volume")->value() == 5);
 }
 
+TEST_CASE("the master level changes the main output alone, without clicks, and reports its peaks")
+{
+    const auto input = pluck(110, 48000, 24000);
+    struct Buses
+    {
+        Signal main, right, aux, unused;
+    };
+    const auto playWith = [&](Engine& engine)
+    {
+        Buses buses{Signal(input.size()), Signal(input.size()), Signal(input.size()), Signal(input.size())};
+        const float* inputs[] = {input.data()};
+        float* outputs[] = {buses.main.data(), buses.right.data(), buses.aux.data(), buses.unused.data()};
+        engine.process(inputs, 1, outputs, 4, int(input.size()));
+        return buses;
+    };
+    const auto start = [](Engine& engine, double level)
+    {
+        engine.findParameter("output.main/level")->setValue(level);
+        engine.prepare(48000);
+    };
+
+    Engine reference(builtinRegistry()), louder(builtinRegistry()), silent(builtinRegistry());
+    start(reference, 0);
+    start(louder, 6);
+    start(silent, -60);
+    const auto normal = playWith(reference), loud = playWith(louder), nothing = playWith(silent);
+    CHECK(toDb(rms(loud.main) / rms(normal.main)) == doctest::Approx(6).epsilon(1e-3));
+    CHECK(peak(nothing.main) == 0);
+    CHECK(peak(normal.aux) > 0);
+    CHECK(loud.aux == normal.aux);
+    CHECK(nothing.aux == normal.aux);
+
+    CHECK(louder.takeOutputPeaks() == std::array{peak(loud.main), peak(loud.right)});
+    CHECK(louder.takeOutputPeaks() == std::array{0.0f, 0.0f});
+
+    // The plain wire makes a click visible
+    AudioGraph wire;
+    wire.connect("input", "output.main");
+    Engine engine(builtinRegistry());
+    REQUIRE(engine.setGraph(wire));
+    engine.prepare(48000);
+    const auto tone = sine(100, 0.5, 48000, 4800);
+    auto output = play(engine, tone);
+    engine.setHostValue(Engine::kOutputLevelSlot, 0.0);
+    const auto fading = play(engine, tone);
+    output.insert(output.end(), fading.begin(), fading.end());
+    CHECK(output.back() == 0);
+    float largestStep = 0;
+    for (size_t i = 1; i < output.size(); ++i)
+        largestStep = std::max(largestStep, std::abs(output[i] - output[i - 1]));
+    CHECK(largestStep < 0.008f); // the sine itself moves by 0.0065
+}
+
+TEST_CASE("the master level has a host parameter of its own and older presets play at 0 dB")
+{
+    Engine engine(builtinRegistry());
+    const auto slotOf = [&](const std::string& address)
+    {
+        for (const auto& entry : engine.parameters())
+            if (entry.address == address)
+                return entry.slot;
+        return -2;
+    };
+    CHECK(Engine::kOutputLevelSlot == 159);
+    CHECK(slotOf("output.main/level") == 159);
+    CHECK(engine.isPinned(159));
+    CHECK_FALSE(engine.isPinned(158));
+
+    // Written before the master output existed, with a module in the last slot
+    auto old = engine.savePreset();
+    old.output = {};
+    old.graph.addNode("extra", "effect.chorus");
+    old.hostSlots.resize(160);
+    old.hostSlots[120] = "extra/rate";
+    old.hostSlots[159] = "extra/depth";
+    engine.findParameter("output.main/level")->setValue(-20);
+    REQUIRE(engine.loadPreset(old));
+    CHECK(engine.findParameter("output.main/level")->value() == 0);
+    CHECK(slotOf("output.main/level") == 159);
+    CHECK(slotOf("extra/rate") == 120);
+    CHECK(slotOf("extra/depth") >= 0);
+    CHECK(slotOf("extra/depth") < 159);
+
+    // The volume is not part of the rig, so templates and changes of the routing leave it alone
+    engine.findParameter("output.main/level")->setValue(-20);
+    REQUIRE(engine.setGraph(makeDefaultPreset().graph));
+    CHECK(engine.findParameter("output.main/level")->value() == -20);
+
+    // Even with more parameters than slots it keeps its own
+    auto crowded = engine.graph();
+    for (int i = 0; i < 30; ++i)
+        crowded.addNode("n" + std::to_string(i), "effect.distortion");
+    REQUIRE(engine.setGraph(crowded));
+    CHECK(slotOf("n29/bypass") == -1);
+    CHECK(slotOf("output.main/level") == 159);
+}
+
 TEST_CASE("audio, main thread and loader work at the same time")
 {
     TemporaryFile file("ir.wav");
@@ -338,6 +437,7 @@ TEST_CASE("audio, main thread and loader work at the same time")
         engine.setHostValue(i % 60, 0.1 * (i % 10));
         (void)engine.savePreset();
         (void)engine.tunerReading();
+        (void)engine.takeOutputPeaks();
         engine.housekeeping();
         std::this_thread::sleep_for(std::chrono::milliseconds(3));
     }

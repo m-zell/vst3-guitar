@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gtr/core/ModuleRegistry.h"
+#include "gtr/dsp/MasterOutput.h"
 #include "gtr/dsp/Tuner.h"
 #include "gtr/graph/AudioGraph.h"
 #include "gtr/graph/GraphProcessor.h"
@@ -18,18 +19,18 @@
 namespace gtr
 {
 
-/** A parameter of the tuner or of a node, together with the place where hosts and editors find it. */
+/** A parameter of the tuner, of a node or of the master output, together with the place where hosts and editors find it. */
 struct ParameterEntry
 {
     std::string address; ///< "node/parameter", for example "preamp_a/treble".
     std::string label;   ///< For lists in which the module is not visible, for example "Amp A Treble".
-    std::string nodeId;  ///< "tuner" for the tuner.
+    std::string nodeId;  ///< Or Engine::kTunerId, Engine::kOutputId.
     Parameter* parameter = nullptr;
-    int slot = -1; ///< See HostParameterMap.
+    int slot = -1; ///< Host parameter, see HostParameterMap. -1 if all are in use.
 };
 
 /**
-    The complete signal chain: tuner first, then the graph. A plugin wrapper needs nothing but this class.
+    The complete signal chain: tuner, graph, master output. A plugin wrapper needs nothing but this class.
 
     prepare() must not run at the same time as process(). Everything else on the main thread may run while audio is
     playing. process(), reset() and setHostValue() never allocate, lock or wait.
@@ -39,6 +40,13 @@ class Engine
 public:
     /** The tuner is not part of the graph, but its parameters have addresses like all others. */
     static constexpr const char* kTunerId = "tuner";
+    /** The same for the volume behind the main output of the graph. */
+    static constexpr const char* kOutputId = AudioGraph::kMainOutput;
+
+    static constexpr int kNumHostSlots = HostParameterMap::kNumSlots + 1;
+    /** The master level has the last slot for itself. There it stays, however many parameters the default rig gets, and
+        it did not move any other parameter when it was added. */
+    static constexpr int kOutputLevelSlot = kNumHostSlots - 1;
 
     /** The registry must outlive the engine. Starts with makeDefaultPreset(), or with an empty graph if the registry
         does not know its modules. */
@@ -61,6 +69,8 @@ public:
     /** Changes the parameter behind a slot at the start of the next block. */
     void setHostValue(int slot, double normalized) noexcept;
     [[nodiscard]] Tuner::Reading tunerReading() const noexcept { return tuner.reading(); }
+    /** The highest level of the main bus since the last call, see MasterOutput::takePeaks(). */
+    [[nodiscard]] auto takeOutputPeaks() noexcept { return output.takePeaks(); }
 
     // ---- Main thread ----
 
@@ -74,8 +84,11 @@ public:
     [[nodiscard]] Preset savePreset(std::string name = {}) const;
 
     [[nodiscard]] const std::vector<ParameterEntry>& parameters() const noexcept { return entries; }
-    /** The slots below this number belong to the default rig and never change their meaning. */
-    [[nodiscard]] int numPinnedSlots() const noexcept { return hostMap.numPinned(); }
+    /** The slots of the tuner, the default rig and the master output never change their meaning. */
+    [[nodiscard]] bool isPinned(int slot) const noexcept
+    {
+        return (slot >= 0 && slot < hostMap.numPinned()) || slot == kOutputLevelSlot;
+    }
     [[nodiscard]] Parameter* findParameter(std::string_view address) const noexcept;
     /** Returns nullptr if there is no such node. Valid until the next change of the graph. */
     [[nodiscard]] IAudioModule* module(std::string_view nodeId) const noexcept;
@@ -90,8 +103,6 @@ public:
     void housekeeping();
 
 private:
-    static constexpr int kNumSlots = HostParameterMap::kNumSlots;
-
     Status install(const AudioGraph& graph, HostParameterMap map);
     void rebuildEntries(HostParameterMap& map);
     void publishPlan();
@@ -100,6 +111,7 @@ private:
     const ModuleRegistry& registry;
     IRLoader irLoader; // declared before the modules, which use it until they are destroyed
     Tuner tuner;
+    MasterOutput output;
 
     AudioGraph description;                          ///< Without up-to-date module states, see graph().
     std::vector<std::shared_ptr<NodeRuntime>> nodes; ///< In the order of description.nodes().
@@ -116,7 +128,7 @@ private:
         std::atomic<float> normalized{0};
         std::atomic<bool> changed{false};
     };
-    std::array<HostValue, size_t(kNumSlots)> hostValues;
+    std::array<HostValue, size_t(kNumHostSlots)> hostValues;
     std::atomic<bool> anyHostValueChanged{false};
 
     std::atomic<uint32_t> processedBlocks{0};
