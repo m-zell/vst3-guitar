@@ -1,8 +1,8 @@
-# Guitar
+# ZAT Amp Sim
 
 [![Build](https://github.com/m-zell/vst3-guitar/actions/workflows/build.yml/badge.svg)](https://github.com/m-zell/vst3-guitar/actions/workflows/build.yml)
 
-Modular guitar amp and effects plugin for Windows and macOS, as VST3 and Audio Unit. Written in C++20, under the MIT licence, and built only on permissively licensed libraries.
+**Zell Audio Tech Amp Simulation**: modular guitar amp and effects plugin for Windows and macOS, as VST3 and Audio Unit. Written in C++20, under the MIT licence, and built only on permissively licensed libraries.
 
 > **Status: 0.1.0, the core of the platform.** Engine, first modules and tests work. The sound has been tuned by measurement, not yet by ear.
 
@@ -57,7 +57,7 @@ cmake -S . -B build -A x64
 cmake --build build --config Release
 ```
 
-`Guitar.vst3` and, on macOS, `Guitar.component` are then in `build/out`. The steps to install them are in [docs/INSTALL_macOS.txt](docs/INSTALL_macOS.txt) and [docs/INSTALL_Windows.txt](docs/INSTALL_Windows.txt).
+`ZATAmpSim.vst3` and, on macOS, `ZATAmpSim.component` are then in `build/out`. The steps to install them are in [docs/INSTALL_macOS.txt](docs/INSTALL_macOS.txt) and [docs/INSTALL_Windows.txt](docs/INSTALL_Windows.txt).
 
 **Only the DSP core with its tests**, on any system including Linux, takes a minute:
 

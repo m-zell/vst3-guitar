@@ -1,6 +1,6 @@
 """Load the finished plugin into a host and check parameters, saved state and that it sounds exactly like the engine.
 
-Usage: python tests/plugin_test.py Guitar.vst3 guitar_render   (needs numpy and pedalboard)
+Usage: python tests/plugin_test.py ZATAmpSim.vst3 guitar_render   (needs numpy and pedalboard)
 """
 import subprocess
 import sys
