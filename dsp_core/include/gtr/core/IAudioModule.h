@@ -69,7 +69,7 @@ struct ModuleContext
 
     Threads:
     - prepare() runs while no audio is processed. It may allocate and read files.
-    - process() and reset() run on the audio thread. They must not allocate, lock, wait or touch files.
+    - listen(), process() and reset() run on the audio thread. They must not allocate, lock, wait or touch files.
     - setProperty(), status(), saveState(), loadState() and housekeeping() run on the main thread, also while process() is
       running. Values reach the audio thread through atomics or a RealtimeSlot, never through shared plain data.
 */
@@ -82,6 +82,11 @@ public:
 
     /** Announces the sample rate and the largest block that process() will ever receive. Also resets the module. */
     virtual void prepare(double sampleRate, int maxBlockSize) = 0;
+
+    /** The clean guitar at the input of the rig, for modules that react to the playing, such as a gate. Called on the
+        audio thread before every process(), also while the module is bypassed, with the same number of frames. The guitar
+        is not delayed to match the signal in process(), so it is early by the latency of the modules in front. */
+    virtual void listen(const AudioBuffer& /*guitar*/) noexcept {}
 
     /** Replaces the content of the buffer with the processed signal. The buffer may be shorter than announced. */
     virtual void process(AudioBuffer& buffer) noexcept = 0;

@@ -30,23 +30,20 @@ void NodeRuntime::reset() noexcept
     sleeping = false;
 }
 
-void NodeRuntime::process(AudioBuffer& buffer) noexcept
+void NodeRuntime::process(AudioBuffer& buffer, const AudioBuffer& guitar) noexcept
 {
     const auto bypassed = bypass.value() >= 0.5f;
     wetMix.setTarget(bypassed ? 0.0f : 1.0f);
 
     const auto dry = dryStorage.view(buffer.numFrames());
     dryDelay.process(buffer, dry);
-    if (bypassed && !wetMix.isMoving())
-    {
-        sleeping = true;
-        return buffer.copyFrom(dry);
-    }
-    if (sleeping)
-    {
+    const auto silent = bypassed && !wetMix.isMoving();
+    if (sleeping && !silent)
         module->reset(); // forget what was left over when it fell asleep
-        sleeping = false;
-    }
+    sleeping = silent;
+    module->listen(guitar);
+    if (silent)
+        return buffer.copyFrom(dry);
 
     module->process(buffer);
     if (!wetMix.isMoving())
@@ -149,7 +146,7 @@ void ExecutionPlan::process(const AudioBuffer& input, const std::array<AudioBuff
     {
         auto buffer = step.storage.view(input.numFrames());
         gather(step.sources, input, buffer);
-        step.node->process(buffer);
+        step.node->process(buffer, input);
     }
     for (size_t bus = 0; bus < outputs.size(); ++bus)
         gather(outputSources[bus], input, outputs[bus]);

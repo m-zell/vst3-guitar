@@ -17,7 +17,7 @@ namespace editing = gtr::editing;
 namespace
 {
 
-constexpr float kWidestBlock = 84, kNarrowestBlock = 70, kBlockHeight = 52, kGap = 38, kRowPitch = 70, kMargin = 18;
+constexpr float kWidestBlock = 84, kNarrowestBlock = 70, kBlockHeight = 52, kGap = 33, kRowPitch = 70, kMargin = 18;
 /** Distance of the vertical parts of a wire from the blocks. The "+" is between them. */
 constexpr float kBend = 9;
 constexpr float kPlusRadius = 7;

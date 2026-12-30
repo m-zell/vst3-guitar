@@ -91,7 +91,7 @@ TEST_CASE("a module can be inserted at every kind of place")
 
     // Everything behind the input, but not its send
     CHECK(editing::insertAfter(graph, "input", type("effect.chorus")) == "chorus_2");
-    CHECK(wiresOf(graph).find("chorus_2>overdrive ") != std::string::npos);
+    CHECK(wiresOf(graph).find("chorus_2>gate ") != std::string::npos);
     CHECK(wiresOf(graph).find("input>output.aux3") != std::string::npos);
     CHECK(graph.validate(builtinRegistry()));
 }
@@ -218,14 +218,14 @@ TEST_CASE("effects can be placed in the loop of an amp")
 TEST_CASE("the default rig is arranged as in the documentation")
 {
     const auto layout = RoutingLayout::of(makeDefaultPreset().graph, {"path_b", "path_direct"});
-    CHECK(layout.columns == 10);
+    CHECK(layout.columns == 11);
     CHECK(layout.rows == 3);
     const auto at = [&](const char* id) { return std::pair{layout.find(id)->row, layout.find(id)->column}; };
-    CHECK(at("overdrive") == std::pair{0, 1});
-    CHECK(at("preamp_a") == std::pair{0, 3});
-    CHECK(at("path_b") == std::pair{1, 6});
-    CHECK(at("path_direct") == std::pair{2, 3});
-    CHECK(at("chorus") == std::pair{0, 4});
+    CHECK(at("overdrive") == std::pair{0, 2});
+    CHECK(at("preamp_a") == std::pair{0, 4});
+    CHECK(at("path_b") == std::pair{1, 8});
+    CHECK(at("path_direct") == std::pair{2, 4});
+    CHECK(at("chorus") == std::pair{0, 5});
     CHECK(layout.find("cab_a")->audible);
     CHECK_FALSE(layout.find("preamp_b")->audible);
 }

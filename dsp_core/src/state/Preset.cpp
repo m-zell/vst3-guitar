@@ -144,10 +144,14 @@ Preset makeDefaultPreset()
     graph.addNode("cab_b", "cab.speaker", "Cabinet B").state.parameters["enclosure"] = 3; // 4x12
     graph.addNode("path_b", "utility.path", "Path B").state.parameters["mute"] = 1;
     graph.addNode("path_direct", "utility.path", "Direct Path").state.parameters["mute"] = 1;
+    // Added last, so that the modules above keep their host parameters. In the loop the gate also silences what the
+    // preamp makes of the noise
+    graph.addNode("gate", "effect.noise_gate").bypassed = true;
+    graph.addNode("gate_b", "effect.noise_gate", "Noise Gate B");
 
-    graph.connectChain({AudioGraph::kInput, "overdrive", "distortion"});
+    graph.connectChain({AudioGraph::kInput, "gate", "overdrive", "distortion"});
     graph.connectChain({"distortion", "preamp_a", "chorus", "flanger", "power_a", "cab_a", "path_a", AudioGraph::kMainOutput});
-    graph.connectChain({"distortion", "preamp_b", "power_b", "cab_b", "path_b", AudioGraph::kMainOutput});
+    graph.connectChain({"distortion", "preamp_b", "gate_b", "power_b", "cab_b", "path_b", AudioGraph::kMainOutput});
     graph.connectChain({"distortion", "path_direct", AudioGraph::kMainOutput});
     graph.connect("path_a", AudioGraph::outputId(1));
     graph.connect("path_b", AudioGraph::outputId(2));

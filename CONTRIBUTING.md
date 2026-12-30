@@ -153,15 +153,16 @@ Scale the output of the preamp to about the level of a guitar and compensate for
 
 ## Rules for modules
 
-1. **`process()` and `reset()` run on the audio thread.** No allocation, lock, file access, logging or exception. Allocate in `prepare()`.
+1. **`listen()`, `process()` and `reset()` run on the audio thread.** No allocation, lock, file access, logging or exception. Allocate in `prepare()`.
 2. **The buffer is always stereo** and never longer than announced, but may be shorter.
 3. **Read parameters once per block** and smooth everything that would click: gains with `LinearRamp`, filter settings with `BlockSmoother`. Restart both in `reset()`.
 4. **Ids are forever.** Presets and automation refer to type ids and parameter ids. Labels may change.
 5. **Oversample distortion.** Offer `Oversampler::parameter()`, run the nonlinear part in `Oversampler::process()` and return `Oversampler::kLatency` from `latencySamples()`.
-6. **Report latency** in `latencySamples()`. It must stay constant between two calls of `prepare()`.
-7. **Aim for the level of the input** at default settings, so that modules can be exchanged freely.
-8. **Larger data** such as an impulse response goes from the main thread to the audio thread through a `RealtimeSlot`. See `Cabinet.cpp`.
-9. **No brand names** of amps, pedals, cabinets or microphones in labels, ids or file names.
+6. **React to the playing** by overriding `listen()`, which receives the clean guitar before every `process()`. See `NoiseGate.cpp`.
+7. **Report latency** in `latencySamples()`. It must stay constant between two calls of `prepare()`.
+8. **Aim for the level of the input** at default settings, so that modules can be exchanged freely.
+9. **Larger data** such as an impulse response goes from the main thread to the audio thread through a `RealtimeSlot`. See `Cabinet.cpp`.
+10. **No brand names** of amps, pedals, cabinets or microphones in labels, ids or file names.
 
 Useful parts in `dsp_core/include/gtr/dsp/`: `ToneStack` calculates the passive tone circuit from its component values, `TubeStage` is a triode stage with grid and cathode behaviour, `Filters` has one-pole filters and biquads, and `DelayLine` interpolates for modulation effects. `HighGainAmp.cpp` shows how they form an amp.
 

@@ -70,6 +70,17 @@
         "properties": {
           "ir_file": ""
         }
+      },
+      {
+        "id": "gate",
+        "type": "effect.noise_gate",
+        "bypassed": false,
+        "parameters": {
+          "hold": 40.0,
+          "reduction": 100.0,
+          "release": 80.0,
+          "threshold": -55.0
+        }
       }
     ],
     "connections": [
@@ -83,6 +94,10 @@
       },
       {
         "from": "preamp",
+        "to": "gate"
+      },
+      {
+        "from": "gate",
         "to": "power"
       },
       {

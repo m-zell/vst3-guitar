@@ -3,6 +3,7 @@
 #include "Chainsaw.h"
 #include "Distortion.h"
 #include "Modulation.h"
+#include "NoiseGate.h"
 #include "Overdrive.h"
 #include "PathStrip.h"
 #include "gtr/core/ModuleRegistry.h"
@@ -13,6 +14,7 @@ namespace gtr
 // A new module needs one line here and nothing else in the framework.
 void registerBuiltinModules(ModuleRegistry& registry)
 {
+    registry.add<NoiseGate>();
     registry.add<Overdrive>();
     registry.add<Distortion>();
     registry.add<Chainsaw>();

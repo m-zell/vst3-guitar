@@ -12,7 +12,7 @@
 
 - **Tuner** in front of everything, with mute
 - **Free routing:** effects in any order, two or more amps in parallel, each path with level, pan and phase invert, up to five stereo outputs. Latency differences between paths are compensated.
-- **Effects:** Overdrive, Heavy Distortion, [Swedish Chainsaw](docs/CHAINSAW.md), Chorus, Flanger
+- **Effects:** Noise Gate, Overdrive, Heavy Distortion, [Swedish Chainsaw](docs/CHAINSAW.md), Chorus, Flanger
 - **Amps:** American Clean/Edge, Modern High-Gain. Each consists of a preamp and a power amp with an **effects loop** between them, and the halves of different amps can be combined.
 - **Cabinet & Microphone:** 1x10, 1x12, 2x12 and 4x12 or your own WAV impulse responses, exchanged while playing. Dynamic, condenser and ribbon microphones with position and distance.
 - **Oversampling** 1x, 2x or 4x for everything that distorts
@@ -32,6 +32,8 @@
 | Enter a number, reset a knob | Click the number, double-click the knob |
 
 Chorus and Flanger are in the loop of the first amp by default. Effects can also be placed after the cabinet, like in a studio after the recording. The editor marks them with *Behind Speaker*.
+
+**Noise gate:** put it into the loop of a high-gain amp, directly behind the preamp, where the default rig has *Noise Gate B*. It always listens to the clean guitar, so it closes in the pauses but lets long notes ring. To set it, click its block, mute the strings and read the level of the guitar at the bottom of the window. Turn *Threshold* a little above it. The second gate in front of the overdrive is off by default.
 
 *Undo* and *Redo* only affect the routing, not the settings of the modules. The corner at the lower right scales the window.
 

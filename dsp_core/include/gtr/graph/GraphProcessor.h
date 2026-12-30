@@ -29,7 +29,8 @@ public:
 
     void prepare(double sampleRate);
     void reset() noexcept;
-    void process(AudioBuffer& buffer) noexcept;
+    /** `guitar` is the input of the whole graph. */
+    void process(AudioBuffer& buffer, const AudioBuffer& guitar) noexcept;
 
     const std::string id;
     const std::unique_ptr<IAudioModule> module;
