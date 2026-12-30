@@ -103,6 +103,7 @@ Automation takes effect at the start of a host block, not at the exact sample.
 |---|---|
 | Overdrive | Clipping beside the clean signal, with gain and filters from the component values of the classic circuit |
 | Heavy Distortion | Two clipping stages with a tight control in front and a three-band equaliser |
+| Swedish Chainsaw | Nodal simulation of the complete pedal circuit, compared with ngspice, see [docs/CHAINSAW.md](docs/CHAINSAW.md) |
 | Chorus, Flanger | Modulated delay lines with interpolation, stereo offset of the oscillator |
 | Amps | Triode stages with grid conduction and moving bias, tone stack calculated from the circuit, power stage with presence |
 | Cabinet | Uniformly partitioned convolution (64 samples) without latency, then the microphone |

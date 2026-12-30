@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New effect Swedish Chainsaw: component-level model of the heavy metal pedal behind the Swedish death metal sound, with the preset `swedish_death.json`
+
 ## 0.1.0
 
 First version of the platform.
