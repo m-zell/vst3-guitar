@@ -28,7 +28,7 @@ HighGainPreamp::HighGainPreamp(const ModuleContext&)
             add(ParameterInfo::continuous("eq_750", "EQ 750 Hz", -12, 12, 0, "dB")),
             add(ParameterInfo::continuous("eq_2200", "EQ 2.2 kHz", -12, 12, 0, "dB")),
             add(ParameterInfo::continuous("eq_6600", "EQ 6.6 kHz", -12, 12, 0, "dB"))},
-      oversampling(add(Oversampler::parameter(2)))
+      oversampling(add(Oversampler::parameter()))
 {
 }
 
@@ -68,7 +68,7 @@ void HighGainPreamp::updateFilters(double raisedRate) noexcept
 
 void HighGainPreamp::process(AudioBuffer& buffer) noexcept
 {
-    const auto factor = Oversampler::factorFromIndex(oversampling.get());
+    const auto factor = Oversampler::factorFor(oversampling.get(), 4, sampleRate);
     const auto raisedRate = sampleRate * factor;
     if (factor != preparedFactor)
     {
@@ -122,7 +122,7 @@ HighGainPowerAmp::HighGainPowerAmp(const ModuleContext&)
     : ModuleBase(moduleInfo()), master(add(ParameterInfo::continuous("master", "Master", 0, 10, 4))),
       presence(add(ParameterInfo::continuous("presence", "Presence", 0, 10, 5))),
       level(add(ParameterInfo::continuous("level", "Output Level", -30, 12, 0, "dB"))),
-      oversampling(add(Oversampler::parameter(1)))
+      oversampling(add(Oversampler::parameter()))
 {
 }
 
@@ -149,7 +149,7 @@ void HighGainPowerAmp::reset() noexcept
 
 void HighGainPowerAmp::process(AudioBuffer& buffer) noexcept
 {
-    const auto factor = Oversampler::factorFromIndex(oversampling.get());
+    const auto factor = Oversampler::factorFor(oversampling.get(), 2, sampleRate);
     const auto raisedRate = sampleRate * factor;
     if (factor != preparedFactor)
     {

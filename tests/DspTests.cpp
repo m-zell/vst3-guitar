@@ -60,6 +60,55 @@ TEST_CASE("oversampling suppresses aliasing")
     CHECK(alias(4) < -55);
 }
 
+TEST_CASE("automatic oversampling reaches the same internal rate in every project")
+{
+    constexpr int automatic = 3;
+    const auto parameter = Oversampler::parameter();
+    CHECK(parameter.defaultValue == automatic);
+    CHECK(parameter.choices[automatic] == "Auto");
+
+    struct Expected
+    {
+        double sampleRate;
+        int light, heavy; ///< For modules that need 2x and 4x at 48 kHz
+    };
+    for (const auto& [rate, light, heavy] :
+         {Expected{44100, 2, 4}, Expected{48000, 2, 4}, Expected{88200, 1, 2}, Expected{96000, 1, 2}, Expected{176400, 1, 1},
+          Expected{192000, 1, 1}, Expected{32000, 4, 4}, Expected{8000, 4, 4}})
+    {
+        CAPTURE(rate);
+        CHECK(Oversampler::factorFor(automatic, 2, rate) == light);
+        CHECK(Oversampler::factorFor(automatic, 4, rate) == heavy);
+        for (int index = 0; index < automatic; ++index) // saved in presets and projects, so the meaning must not change
+            CHECK(Oversampler::factorFor(index, 4, rate) == 1 << index);
+    }
+}
+
+TEST_CASE("modules follow the sample rate when oversampling is automatic")
+{
+    IRLoader loader;
+    int tested = 0;
+    for (const auto& info : builtinRegistry().modules())
+    {
+        const auto render = [&](double rate, int index)
+        {
+            const auto module = builtinRegistry().create(info.typeId, {loader});
+            module->parameters().find("oversampling")->setValue(index);
+            module->prepare(rate, 64);
+            return run(*module, sine(1000, 0.3, rate, 4800));
+        };
+        if (builtinRegistry().create(info.typeId, {loader})->parameters().find("oversampling") == nullptr)
+            continue;
+        CAPTURE(info.typeId);
+        ++tested;
+        const auto standard = render(48000, 3) == render(48000, 2) ? 2 : 1;
+        CHECK(render(48000, 3) == render(48000, standard));
+        CHECK(render(96000, 3) == render(96000, standard - 1));
+        CHECK(render(192000, 3) == render(192000, 0));
+    }
+    CHECK(tested == 7);
+}
+
 namespace
 {
 
