@@ -72,9 +72,9 @@ TEST_CASE("automatic oversampling reaches the same internal rate in every projec
         double sampleRate;
         int light, heavy; ///< For modules that need 2x and 4x at 48 kHz
     };
-    for (const auto& [rate, light, heavy] : {Expected{44100, 2, 4}, Expected{48000, 2, 4}, Expected{88200, 1, 2},
-                                             Expected{96000, 1, 2}, Expected{176400, 1, 1}, Expected{192000, 1, 1},
-                                             Expected{32000, 4, 4}, Expected{8000, 4, 4}})
+    for (const auto& [rate, light, heavy] :
+         {Expected{44100, 2, 4}, Expected{48000, 2, 4}, Expected{88200, 1, 2}, Expected{96000, 1, 2}, Expected{176400, 1, 1},
+          Expected{192000, 1, 1}, Expected{32000, 4, 4}, Expected{8000, 4, 4}})
     {
         CAPTURE(rate);
         CHECK(Oversampler::factorFor(automatic, 2, rate) == light);
