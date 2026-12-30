@@ -26,7 +26,7 @@ The choice can be reversed. `plugin/` is the only folder that knows iPlug2, and 
           │  gtr::Engine
  ─────────┼──────────────────────────────────────────────────────
  dsp_core/│            C++20 and nlohmann/json, nothing else
-          ├─ Tuner
+          ├─ Tuner, MasterOutput
           ├─ AudioGraph ──► GraphProcessor ──► IAudioModule ...
           ├─ HostParameterMap, Preset
           └─ IRLoader
@@ -51,7 +51,7 @@ input ─► Tuner ─► Gate ─► Overdrive ─► Distortion ─┬─► P
                                                    └─► Direct path (muted) ─────────────────────────────────────────────┘
 ```
 
-The tuner is part of the engine and not of the graph, so nothing can be placed in front of it. Everything after it is an `AudioGraph`: nodes and connections without loops.
+The tuner is part of the engine and not of the graph, so nothing can be placed in front of it. Everything after it is an `AudioGraph`: nodes and connections without loops. Behind `output.main` the engine applies the **master level** and measures the peaks for the meter. Like the tuner this is not part of the graph: it cannot be removed, and templates and *Undo* leave it alone. The auxiliary outputs do not pass through it.
 
 - **Splitting** is a node with several outgoing connections, **summing** a node or output with several incoming ones.
 - **Level, pan, phase invert and mute** of a path are a normal module, `utility.path`.
@@ -116,6 +116,7 @@ A module describes each parameter once: id, label, unit, range and scale. Host, 
 Hosts expect a list of parameters that never changes, while the graph can. `HostParameterMap` therefore offers 160 fixed slots:
 
 - The first 95 belong to the tuner and the **default rig**. They have real names and ranges and never move.
+- The last one is the master level. There it stays, however many parameters the default rig gets.
 - The others are called "Slot 96" and so on. Modules that a preset adds take them. Their display text comes from the module behind them.
 - Presets and projects save the assignment. The slot of a removed module stays reserved until no unused slot is left.
 
