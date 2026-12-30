@@ -77,7 +77,7 @@ public:
         conductance(a, b, g);
         inject(capacitorInjection, a, index, 1.0);
         inject(capacitorInjection, b, index, -1.0);
-        probe(capacitorProbe, index, a, b);
+        probe(capacitorProbe[size_t(index)], a, b);
     }
 
     /** Voltage source behind a resistor. */
@@ -90,7 +90,7 @@ public:
     void junction(int index, int anode, int cathode, const Junction& type) noexcept
     {
         junctions[size_t(index)] = type;
-        probe(junctionProbe, index, anode, cathode);
+        probe(junctionProbe[size_t(index)], anode, cathode);
         inject(junctionInjection, anode, index, -1.0);
         inject(junctionInjection, cathode, index, 1.0);
     }
@@ -102,7 +102,8 @@ public:
         const auto add = [&](int junctionIndex, int near, int far, double gain)
         {
             junctions[size_t(junctionIndex)] = {type.saturation, 0.02585, false};
-            type.pnp ? probe(junctionProbe, junctionIndex, near, base) : probe(junctionProbe, junctionIndex, base, near);
+            type.pnp ? probe(junctionProbe[size_t(junctionIndex)], near, base)
+                     : probe(junctionProbe[size_t(junctionIndex)], base, near);
             inject(junctionInjection, base, junctionIndex, -sign / gain);
             inject(junctionInjection, far, junctionIndex, -sign);
             inject(junctionInjection, near, junctionIndex, sign * (1.0 + 1.0 / gain));
@@ -112,7 +113,7 @@ public:
     }
 
     /** Voltage between two nodes that process() makes available in State::output. */
-    void output(int index, int a, int b = kGround) noexcept { probe(outputProbe, index, a, b); }
+    void output(int index, int a, int b = kGround) noexcept { probe(outputProbe[size_t(index)], a, b); }
 
     void build() noexcept
     {
@@ -246,13 +247,13 @@ private:
             injection[size_t(node)][size_t(index)] += amount;
     }
 
-    template <typename Probe>
-    static void probe(Probe& probes, int index, int a, int b) noexcept
+    /** Makes a row of a probe matrix measure the voltage from b to a. */
+    static void probe(Vector<NumNodes>& row, int a, int b) noexcept
     {
         if (a != kGround)
-            probes[size_t(index)][size_t(a)] += 1.0;
+            row[size_t(a)] += 1.0;
         if (b != kGround)
-            probes[size_t(index)][size_t(b)] -= 1.0;
+            row[size_t(b)] -= 1.0;
     }
 
     /** Current and conductance of a junction. */
