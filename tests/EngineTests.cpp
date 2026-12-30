@@ -36,7 +36,7 @@ TEST_CASE("the default rig plays at a sensible level and knows its latency")
 {
     Engine engine(builtinRegistry());
     engine.prepare(48000);
-    CHECK(engine.graph().nodes().size() == 13);
+    CHECK(engine.graph().nodes().size() == 15);
     CHECK(engine.latencySamples() == 108); // overdrive, distortion, preamp and power amp, 27 samples each
 
     const auto input = pluck(110, 48000, 24000);
@@ -49,6 +49,39 @@ TEST_CASE("the default rig plays at a sensible level and knows its latency")
     const auto highGain = toDb(rms(play(engine, input)) / rms(input));
     CHECK(highGain > -6);
     CHECK(highGain < 12);
+}
+
+TEST_CASE("the gate in the effects loop follows the guitar and not the distorted signal")
+{
+    // Noise at -70 dB, then a note over it, then only the noise again
+    auto input = noise(3e-4f, 96000);
+    const auto note = pluck(110, 48000, 24000);
+    for (size_t i = 0; i < note.size(); ++i)
+        input[24000 + i] += note[i];
+
+    const auto playWith = [&](bool gated)
+    {
+        Engine engine(builtinRegistry());
+        engine.prepare(48000);
+        engine.findParameter("path_a/mute")->setValue(1);
+        engine.findParameter("path_b/mute")->setValue(0);
+        engine.findParameter("preamp_b/gain")->setValue(9);
+        engine.findParameter("gate_b/bypass")->setValue(!gated);
+        return play(engine, input);
+    };
+    const auto open = playWith(false), gated = playWith(true);
+    const auto part = [](const Signal& signal, int start, int end)
+    { return Signal(signal.begin() + start, signal.begin() + end); };
+
+    CHECK(toDb(rms(part(open, 84000, 96000))) > -50); // the preamp makes the noise loud
+    CHECK(toDb(rms(part(gated, 84000, 96000))) < -90);
+    CHECK(toDb(rms(part(gated, 12000, 24000))) < -90);
+
+    // The note itself is untouched, from its first samples to its end
+    float difference = 0;
+    for (size_t i = 24200; i < 48000; ++i)
+        difference = std::max(difference, std::abs(gated[i] - open[i]));
+    CHECK(difference < 0.02f * peak(open));
 }
 
 TEST_CASE("the output does not depend on the block size or the sample type")

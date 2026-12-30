@@ -45,10 +45,10 @@ The modules in `dsp_core/src/modules` have no public headers. The rest of the co
 ## Signal flow
 
 ```text
-                                                  effects loop
-input ─► Tuner ─► Overdrive ─► Distortion ─┬─► Preamp A ─► Chorus ─► Flanger ─► Power A ─► Cabinet A ─► Path A ─┬─► output.main
-                  (default rig)            ├─► Preamp B ──────────────────────► Power B ─► Cabinet B ─► Path B ─┤
-                                           └─► Direct path (muted) ─────────────────────────────────────────────┘
+                                                          effects loop
+input ─► Tuner ─► Gate ─► Overdrive ─► Distortion ─┬─► Preamp A ─► Chorus ─► Flanger ─► Power A ─► Cabinet A ─► Path A ─┬─► output.main
+                  (default rig)                    ├─► Preamp B ─► Gate B ────────────► Power B ─► Cabinet B ─► Path B ─┤
+                                                   └─► Direct path (muted) ─────────────────────────────────────────────┘
 ```
 
 The tuner is part of the engine and not of the graph, so nothing can be placed in front of it. Everything after it is an `AudioGraph`: nodes and connections without loops.
@@ -62,6 +62,10 @@ The tuner is part of the engine and not of the graph, so nothing can be placed i
 An amp is two modules, a preamp and a power amp. The **effects loop is the connection between them**, so an effect in the loop is an ordinary node, and loops need no support from the engine or the preset format. It also makes parallel paths inside a loop possible, and a preamp can drive the power amp of another model.
 
 `ModuleInfo::powerAmp` names the matching other half and `ModuleInfo::ampName` the complete amp. With them the editor offers amps as a whole and inserts both halves at once. `gtr::editing::effectsLoopOf()` finds the loop that the editor shades. The preamps bring the loop to about the level of a guitar, so effects distort there no more than in front of the amp.
+
+### Modules that listen to the guitar
+
+Before every block the player calls `IAudioModule::listen()` of each module with the input of the graph. The noise gate uses it: wherever it sits, the clean guitar opens and closes it. Behind a high-gain preamp the noise is almost as loud as the notes, so a gate that listened to its own signal could not tell them apart. The guitar is not delayed for this, so a gate behind other modules opens slightly before the note arrives.
 
 Every signal is stereo and in 32-bit float. A mono input feeds both sides.
 
@@ -102,8 +106,8 @@ A module describes each parameter once: id, label, unit, range and scale. Host, 
 
 Hosts expect a list of parameters that never changes, while the graph can. `HostParameterMap` therefore offers 160 fixed slots:
 
-- The first 83 belong to the tuner and the **default rig**. They have real names and ranges and never move.
-- The others are called "Slot 84" and so on. Modules that a preset adds take them. Their display text comes from the module behind them.
+- The first 93 belong to the tuner and the **default rig**. They have real names and ranges and never move.
+- The others are called "Slot 94" and so on. Modules that a preset adds take them. Their display text comes from the module behind them.
 - Presets and projects save the assignment. The slot of a removed module stays reserved until no unused slot is left.
 
 Automation takes effect at the start of a host block, not at the exact sample.
@@ -116,6 +120,7 @@ Automation takes effect at the start of a host block, not at the exact sample.
 
 | Module | Method |
 |---|---|
+| Noise Gate | Level of the clean guitar with 6 dB hysteresis and hold, opens in 1 ms, closes evenly in decibels |
 | Overdrive | Clipping beside the clean signal, with gain and filters from the component values of the classic circuit |
 | Heavy Distortion | Two clipping stages with a tight control in front and a three-band equaliser |
 | Swedish Chainsaw | Nodal simulation of the complete pedal circuit, compared with ngspice, see [docs/CHAINSAW.md](docs/CHAINSAW.md) |
@@ -135,5 +140,5 @@ Impulse responses are cut to 0.2 seconds, resampled to the project and normalise
 ## Next steps
 
 1. Tune the amps and effects by ear against recordings, and add recorded impulse responses with a clear licence
-2. Tempo sync from the host, delay and reverb, a noise gate
+2. Tempo sync from the host, delay and reverb
 3. Signing and notarisation

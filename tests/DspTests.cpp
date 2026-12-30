@@ -283,4 +283,33 @@ TEST_CASE("chorus and flanger are transparent when dry, the flanger combs with e
     CHECK(response(-80, 2000) > 0.0);
 }
 
+TEST_CASE("the noise gate opens at its threshold, holds, closes 6 dB lower and leaves the open signal alone")
+{
+    IRLoader loader;
+    const auto gate = builtinRegistry().create("effect.noise_gate", {loader});
+    gate->parameters().find("threshold")->setValue(-40);
+    gate->parameters().find("release")->setValue(20);
+    gate->prepare(48000, 64);
+    const auto levelAfter = [&](double levelDb)
+    {
+        const auto input = sine(1000, std::pow(10.0, levelDb / 20), 48000, 24000);
+        return toDb(rms(run(*gate, input), 12000) / rms(input, 12000));
+    };
+    CHECK(levelAfter(-41) < -90);
+    CHECK(levelAfter(-39) == doctest::Approx(0).epsilon(0.001));
+    CHECK(levelAfter(-45) == doctest::Approx(0).epsilon(0.001)); // still open
+    CHECK(levelAfter(-47) < -90);
+    CHECK(levelAfter(-41) < -90); // and now closed again
+    CHECK(gate->status().find("Gate closed.  Guitar: -41 dB") == 0);
+
+    gate->parameters().find("reduction")->setValue(20);
+    CHECK(levelAfter(-60) == doctest::Approx(-20).epsilon(0.01));
+
+    // The lowest notes cross zero slowly, but that is no reason to close, even with the shortest hold
+    gate->parameters().find("hold")->setValue(15);
+    const auto low = sine(41.2, 0.05, 48000, 48000);
+    const auto output = run(*gate, low);
+    CHECK(Signal(output.begin() + 4800, output.end()) == Signal(low.begin() + 4800, low.end()));
+}
+
 TEST_SUITE_END();
