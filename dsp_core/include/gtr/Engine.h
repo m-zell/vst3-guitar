@@ -93,7 +93,7 @@ public:
     /** The slots of the input, the tuner, the default rig and the master output never change their meaning. */
     [[nodiscard]] bool isPinned(int slot) const noexcept
     {
-        return (slot >= 0 && slot < hostMap.numPinned()) || slot == kInputLevelSlot || slot == kOutputLevelSlot;
+        return hostMap.isPinned(slot) || slot == kInputLevelSlot || slot == kOutputLevelSlot;
     }
     [[nodiscard]] Parameter* findParameter(std::string_view address) const noexcept;
     /** Returns nullptr if there is no such node. Valid until the next change of the graph. */
@@ -122,7 +122,7 @@ private:
 
     AudioGraph description;                          ///< Without up-to-date module states, see graph().
     std::vector<std::shared_ptr<NodeRuntime>> nodes; ///< In the order of description.nodes().
-    HostParameterMap hostMap;
+    HostParameterMap hostMap{parametersAddedLater()};
     std::vector<ParameterEntry> entries;
     std::vector<Parameter*> slotTargets;
     GraphProcessor processor;

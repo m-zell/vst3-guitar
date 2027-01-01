@@ -40,4 +40,7 @@ Status loadPresetFile(const std::string& path, Preset& result);
     Path A, path B and the unprocessed input also feed the auxiliary outputs 1 to 3. */
 Preset makeDefaultPreset();
 
+/** Parameters that the modules of the default rig got after their host slots had been fixed, see HostParameterMap. */
+const std::vector<std::string>& parametersAddedLater();
+
 } // namespace gtr

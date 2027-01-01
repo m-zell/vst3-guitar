@@ -78,6 +78,10 @@
         "parameters": {
           "attack": 1.0,
           "hold": 20.0,
+          "hysteresis": 6.0,
+          "mute_detection": 1.0,
+          "mute_drop": 24.0,
+          "mute_memory": 500.0,
           "reduction": 100.0,
           "release": 30.0,
           "threshold": -50.0

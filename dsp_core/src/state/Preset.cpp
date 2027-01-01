@@ -185,4 +185,14 @@ Preset makeDefaultPreset()
     return preset;
 }
 
+const std::vector<std::string>& parametersAddedLater()
+{
+    // Only add to the end. Every line has a fixed slot, the first one the last that is free
+    static const std::vector<std::string> addresses{
+        "gate/hysteresis",   "gate/mute_detection",   "gate/mute_drop",   "gate/mute_memory",
+        "gate_b/hysteresis", "gate_b/mute_detection", "gate_b/mute_drop", "gate_b/mute_memory",
+    };
+    return addresses;
+}
+
 } // namespace gtr

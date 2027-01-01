@@ -490,7 +490,7 @@ TEST_CASE("the master level has a host parameter of its own and older presets pl
     CHECK(Engine::kOutputLevelSlot == 159);
     CHECK(slotOf("output.main/level") == 159);
     CHECK(engine.isPinned(159));
-    CHECK_FALSE(engine.isPinned(157));
+    CHECK_FALSE(engine.isPinned(149));
 
     // Written before the master output existed, with a module in the last slot
     auto old = engine.savePreset();
@@ -559,6 +559,40 @@ TEST_CASE("audio, main thread and loader work at the same time")
     done = true;
     audio.join();
     CHECK(finite);
+}
+
+TEST_CASE("controls that the default rig got later do not move the host slots of the others")
+{
+    Engine engine(builtinRegistry());
+    const auto slotOf = [](const Engine& target, const std::string& address)
+    {
+        for (const auto& entry : target.parameters())
+            if (entry.address == address)
+                return entry.slot;
+        return -1;
+    };
+    CHECK(slotOf(engine, "gate/bypass") == 83);
+    CHECK(slotOf(engine, "gate/reduction") == 88);
+    CHECK(slotOf(engine, "gate_b/reduction") == 94);
+    CHECK_FALSE(engine.isPinned(95));
+    CHECK_FALSE(engine.isPinned(149));
+    for (const auto& [address, slot] : {std::pair{"gate/hysteresis", 157}, std::pair{"gate/mute_detection", 156},
+                                        std::pair{"gate_b/hysteresis", 153}, std::pair{"gate_b/mute_memory", 150}})
+    {
+        CHECK(slotOf(engine, address) == slot);
+        CHECK(engine.isPinned(slot));
+    }
+
+    // Also for modules that were added to the rig, before and after a project is loaded
+    auto graph = engine.graph();
+    graph.addNode("extra", "effect.chorus");
+    CHECK(graph.insertBetween("cab_a", "path_a", "extra"));
+    REQUIRE(engine.setGraph(graph));
+    CHECK(slotOf(engine, "extra/bypass") == 95);
+    Engine other(builtinRegistry());
+    REQUIRE(other.loadPreset(engine.savePreset()));
+    CHECK(slotOf(other, "extra/bypass") == 95);
+    CHECK(slotOf(other, "gate_b/mute_memory") == 150);
 }
 
 TEST_SUITE_END();

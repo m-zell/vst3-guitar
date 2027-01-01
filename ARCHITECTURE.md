@@ -118,7 +118,7 @@ A module describes each parameter once: id, label, unit, range and scale. Host, 
 Hosts expect a list of parameters that never changes, while the graph can. `HostParameterMap` therefore offers 160 fixed slots:
 
 - The first 95 belong to the tuner and the **default rig**. They have real names and ranges and never move.
-- The last one is the master level and the one in front of it the input level. There they stay, however many parameters the default rig gets.
+- The last one is the master level, the one in front of it the input level, and before these come the controls that the modules of the default rig got later (slots 151 to 158, from the noise gates, listed in `parametersAddedLater()`). There they stay, however many parameters the default rig gets.
 - The others are called "Slot 96" and so on. Modules that a preset adds take them. Their display text comes from the module behind them.
 - Presets and projects save the assignment. The slot of a removed module stays reserved until no unused slot is left.
 
@@ -144,7 +144,7 @@ A project remembers which template was chosen last (`template` in the JSON), but
 
 | Module | Method |
 |---|---|
-| Noise Gate | Level of the clean guitar between 120 Hz and 4 kHz with 6 dB hysteresis and hold. Also closes when it drops 24 dB below the recent playing, which means that the strings were damped. The recent level is a peak that falls by 40 dB per second. The gate opens linearly within the attack time, closes evenly in decibels |
+| Noise Gate | Level of the clean guitar between 120 Hz and 4 kHz with hysteresis and hold. With mute detection it also closes when the level drops by 24 dB (adjustable) below the recent playing, which means that the strings were damped. The recent level is a peak that falls by 20 dB within the mute memory. The gate opens linearly within the attack time, closes evenly in decibels |
 | Overdrive | Clipping beside the clean signal, with gain and filters from the component values of the classic circuit |
 | Heavy Distortion | Two clipping stages with a tight control in front and a three-band equaliser |
 | Swedish Chainsaw | Nodal simulation of the complete pedal circuit, compared with ngspice, see [docs/CHAINSAW.md](docs/CHAINSAW.md) |

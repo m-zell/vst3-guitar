@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <complex>
+#include <map>
 
 using namespace gtr;
 using namespace test;
@@ -436,6 +437,41 @@ TEST_CASE("the noise gate closes as soon as the strings are damped, although oth
     CHECK(Signal(run(*gate, ringing)).back() == ringing.back());
 }
 
+TEST_CASE("hysteresis and mute detection of the noise gate can be adjusted")
+{
+    IRLoader loader;
+    const auto closesAt = [&](const std::map<std::string, double>& settings, double recentDb)
+    {
+        for (auto level = recentDb; level > -80; level -= 1)
+        {
+            const auto gate = builtinRegistry().create("effect.noise_gate", {loader});
+            for (const auto& [id, value] : settings)
+                gate->parameters().find(id)->setValue(value);
+            gate->prepare(48000, 64);
+            (void)run(*gate, sine(1000, std::pow(10.0, recentDb / 20), 48000, 9600));
+            const auto rest = sine(1000, std::pow(10.0, level / 20), 48000, 4800);
+            if (rms(run(*gate, rest), 4320) < 0.1 * rms(rest, 4320))
+                return level;
+        }
+        return -1000.0;
+    };
+    CHECK(closesAt({{"mute_memory", 3000}}, -10) == doctest::Approx(-35).epsilon(0.03));
+    CHECK(closesAt({{"mute_memory", 3000}, {"mute_drop", 12}}, -10) == doctest::Approx(-23).epsilon(0.05));
+    CHECK(closesAt({{"mute_detection", 0}}, -10) == doctest::Approx(-56).epsilon(0.02)); // threshold -50, hysteresis 6
+    CHECK(closesAt({{"mute_detection", 0}, {"hysteresis", 15}}, -10) == doctest::Approx(-65).epsilon(0.02));
+
+    // No combination may keep a repeated note out
+    const auto gate = builtinRegistry().create("effect.noise_gate", {loader});
+    gate->parameters().find("hysteresis")->setValue(20);
+    gate->parameters().find("mute_drop")->setValue(12);
+    gate->parameters().find("mute_memory")->setValue(3000);
+    gate->prepare(48000, 64);
+    const auto note = sine(220, 0.2, 48000, 4800);
+    (void)run(*gate, note);
+    (void)run(*gate, Signal(9600, 0.0f));
+    CHECK(rms(run(*gate, note), 2400) == doctest::Approx(rms(note, 2400)));
+}
+
 TEST_CASE("the noise gate opens within its attack time and can be adjusted while playing")
 {
     IRLoader loader;
@@ -457,7 +493,7 @@ TEST_CASE("the noise gate opens within its attack time and can be adjusted while
     const auto note = sine(110, 0.5, 48000, 4800);
     (void)run(*gate, note);
     (void)run(*gate, note);
-    for (const auto* id : {"attack", "hold", "release", "reduction", "threshold"})
+    for (const auto* id : {"attack", "hold", "release", "reduction", "threshold", "hysteresis", "mute_drop", "mute_memory"})
         for (const auto value : {0.0, 1.0, 0.5})
         {
             CAPTURE(id);
