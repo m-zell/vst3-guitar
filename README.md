@@ -41,7 +41,7 @@
 | Replace, rename, remove, send to an auxiliary output | Buttons next to the name of the module, or right-click the block |
 | Enter a number, reset a knob | Click the number, double-click the knob |
 
-**What can go where:** the signal changes on its way through the rig, so not every order makes sense. The editor only offers what suits a place: other modules are grey in the menus, and while you drag a block, a crossed circle marks the places where it cannot be dropped.
+**What can go where:** the signal changes on its way through the rig, so not every order makes sense. The editor only offers what suits a place: the menus only list modules that can go there, and while you drag a block, a crossed circle marks the places where it cannot be dropped.
 
 | Module | Place |
 |---|---|

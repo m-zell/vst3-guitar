@@ -35,6 +35,8 @@ public:
     void refresh();
     /** While a menu is open the view must not be deleted. */
     [[nodiscard]] bool isMenuOpen() const { return menuOpen; }
+    /** Whether any other module suits the place of this one. Not while a menu is open. */
+    [[nodiscard]] bool canReplace(const std::string& nodeId);
     /** The menu for the place of the selected module, for buttons outside of the view. */
     void openReplaceMenu(const std::string& nodeId, const iplug::igraphics::IRECT& area);
     /** Asks where a new path that starts in front of a module joins the signal again. */
@@ -123,7 +125,7 @@ private:
     using ModuleEdit = std::function<std::string(gtr::AudioGraph&, const gtr::ModuleInfo& type, bool isCompleteAmp)>;
     [[nodiscard]] ModuleEdit inserting(std::function<std::string(gtr::AudioGraph&, const gtr::ModuleInfo&)> insert);
     [[nodiscard]] ModuleEdit replacing(const std::string& id);
-    /** `old` is the module that will be replaced, if there is one. Types that do not suit the place are disabled. */
+    /** `old` is the module that will be replaced, if there is one. Types that do not suit the place are left out. */
     void addModuleItems(iplug::igraphics::IPopupMenu& target, const ModuleEdit& edit, const gtr::ModuleInfo* old = nullptr);
     void addSubmenu(const std::string& text, const ModuleEdit& edit, const gtr::ModuleInfo* old = nullptr);
     /** `split` adds a path that ends in front of the given block. */
