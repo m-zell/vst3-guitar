@@ -22,6 +22,8 @@ The choice can be reversed. `plugin/` is the only folder that knows iPlug2, and 
  plugin/  Plugin.cpp   host parameters, state, latency, buses
           Editor.cpp   window, controls built from the module descriptions, undo
           RoutingView  the signal flow, drawn and edited with the mouse
+          Presets.cpp  choosing and saving sounds, PresetControls shows them
+          Drawing      logo, shadows, lamps; the colours are in Theme.h
           │
           │  gtr::Engine
  ─────────┼──────────────────────────────────────────────────────
@@ -126,11 +128,17 @@ Automation takes effect at the start of a host block, not at the exact sample.
 
 `Preset` converts the graph, all parameter values, properties such as the path of an impulse response, and the slot assignment to JSON. The state that the host saves with a project is the same text. Unknown parameters are ignored and missing ones get their defaults, so older and newer versions can exchange files. An impulse response that cannot be found is reported in the editor and the rest of the preset still loads.
 
+### Preset library
+
+`PresetLibrary` manages the presets of the user: one file each in a folder that all projects share, named like the preset. Nothing else has to be kept in step, and files can be added and removed outside of the plugin. Files are written completely before they replace the old one. The favorites are in `favorites.json` next to the folder and refer to sounds as `builtin:black_anvil` or `user:My Rig`.
+
+Choosing a preset goes through `Engine::setGraph()` like a template, so tuner, master level and the host slots of the remaining modules stay, and it can be undone. Loading a project uses `Engine::loadPreset()` and replaces everything. To mark a sound as edited, the plugin compares the rig with a copy from the moment it was chosen or saved. The project stores the name and this mark (`name`, `modified`), but never depends on the file.
+
 ### Templates
 
 `rigTemplates()` contains the sounds that are built into the plugin. Each one is the default rig with other settings, never with another routing. `Engine::setGraph()` notices that and keeps the current plan, so the modules glide to their new values and the two amps crossfade in their path strips. There is no gap, the latency stays the same and automation keeps its slots. Both amps therefore always run. Coming from a rig with another routing, the change uses the short fade of a new graph.
 
-A project remembers which template was chosen last (`template` in the JSON), but only for the display. To add one, extend `RigTemplates.cpp`. `tests/TemplateTests.cpp` compares the loudness and switches between all pairs in the middle of a chord.
+A project remembers which template was chosen last (`template` in the JSON), but only for the display. To add one, extend `RigTemplates.cpp`. The list in the editor scrolls, so there is no limit. `tests/TemplateTests.cpp` compares the loudness and switches between all pairs in the middle of a chord.
 
 ## Sound modules
 

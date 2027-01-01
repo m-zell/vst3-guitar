@@ -1,6 +1,7 @@
 #include "Plugin.h"
 
 #include "IPlug_include_in_plug_src.h"
+#include "gtr/state/RigTemplates.h"
 
 using namespace iplug;
 
@@ -9,7 +10,7 @@ static_assert(gtr::Engine::kNumHostSlots == 160, "Hosts identify the plugin by i
 GuitarPlugin::GuitarPlugin(const InstanceInfo& info) : Plugin(info, MakeConfig(gtr::Engine::kNumHostSlots, 1))
 {
     defineParameters();
-    currentTemplate = gtr::rigTemplates().front().id; // which is the default rig
+    setCurrentSound({gtr::SoundId::Kind::BuiltIn, gtr::rigTemplates().front().id}); // which is the default rig
     SetTailSize(48000 / 2);
     SetLatency(engine.latencySamples());
 
@@ -122,7 +123,11 @@ void GuitarPlugin::OnParamChange(int index, EParamSource, int)
 bool GuitarPlugin::SerializeState(IByteChunk& chunk) const
 {
     auto preset = engine.savePreset();
-    preset.rigTemplate = currentTemplate;
+    if (sound.id.kind == gtr::SoundId::Kind::BuiltIn)
+        preset.rigTemplate = sound.id.name;
+    else if (sound.id.kind == gtr::SoundId::Kind::User)
+        preset.name = sound.id.name;
+    preset.modified = isSoundModified();
     return chunk.PutStr(gtr::presetToJson(preset).c_str()) > 0;
 }
 
@@ -147,7 +152,13 @@ gtr::Status GuitarPlugin::load(const gtr::Preset& preset)
     if (!status)
         return status;
     synchronizeHost();
-    currentTemplate = preset.rigTemplate;
+    using Kind = gtr::SoundId::Kind;
+    if (!preset.rigTemplate.empty())
+        setCurrentSound({Kind::BuiltIn, preset.rigTemplate}, preset.modified);
+    else if (!preset.name.empty())
+        setCurrentSound({Kind::User, preset.name}, preset.modified);
+    else
+        setCurrentSound({}, true);
     undoSteps.clear();
     redoSteps.clear();
     selectSomethingThatExists();

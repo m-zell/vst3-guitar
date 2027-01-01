@@ -3,9 +3,11 @@
 #include "Plugin.h"
 
 #include "EditorControls.h"
+#include "PresetControls.h"
 #include "RoutingView.h"
 #include "Theme.h"
 #include "gtr/graph/GraphEditing.h"
+#include "gtr/state/RigTemplates.h"
 
 #include <algorithm>
 
@@ -17,7 +19,9 @@ namespace editing = gtr::editing;
 namespace
 {
 
-constexpr float kHeaderHeight = 48, kTemplatesHeight = 38, kRoutingHeight = 306, kFooterHeight = 28, kMargin = 12;
+constexpr float kHeaderHeight = 62, kFavoritesHeight = 42, kRoutingHeight = 300, kFooterHeight = 28, kMargin = 12;
+/** The part of the lower panel with the name of the module and its actions. */
+constexpr float kModuleHeader = 46;
 constexpr size_t kMaxUndo = 100;
 
 std::string fileName(const std::string& path)
@@ -30,25 +34,29 @@ std::string fileName(const std::string& path)
 void GuitarPlugin::layOut(IGraphics* graphics)
 {
     graphics->LoadFont("Roboto", ROBOTO_FN);
+    graphics->LoadFont("Roboto Medium", ROBOTO_MEDIUM_FN);
     graphics->EnableMouseOver(true);
-    graphics->AttachPanelBackground(theme::window);
+    const auto bounds = graphics->GetBounds();
+    graphics->AttachPanelBackground(IPattern::CreateLinearGradient(bounds.GetFromTop(kHeaderHeight + kFavoritesHeight),
+                                                                   EDirection::Vertical,
+                                                                   {{theme::windowTop, 0}, {theme::windowBottom, 1}}));
+    nextSoundCheck = {};
     textReceiver = new TextReceiver();
     graphics->AttachControl(textReceiver);
 
-    const auto bounds = graphics->GetBounds();
-    layOutHeader(graphics, bounds.GetFromTop(kHeaderHeight).GetPadded(-kMargin, -10, -kMargin, -10));
-    layOutTemplates(graphics,
-                    bounds.GetReducedFromTop(kHeaderHeight).GetFromTop(kTemplatesHeight).GetPadded(-kMargin, 0, -kMargin, -10));
+    layOutHeader(graphics, bounds.GetFromTop(kHeaderHeight).GetPadded(-kMargin, -11, -kMargin, -11));
+    layOutFavorites(graphics,
+                    bounds.GetReducedFromTop(kHeaderHeight).GetFromTop(kFavoritesHeight).GetPadded(-kMargin, 0, -kMargin, -10));
 
-    const auto belowTemplates = bounds.GetReducedFromTop(kHeaderHeight + kTemplatesHeight);
-    routingView = new RoutingView(belowTemplates.GetFromTop(kRoutingHeight), *this, engine.graph(), routingScroll);
+    const auto belowFavorites = bounds.GetReducedFromTop(kHeaderHeight + kFavoritesHeight);
+    routingView = new RoutingView(belowFavorites.GetFromTop(kRoutingHeight), *this, engine.graph(), routingScroll);
     graphics->AttachControl(routingView);
 
-    const auto module = belowTemplates.GetReducedFromTop(kRoutingHeight)
+    const auto module = belowFavorites.GetReducedFromTop(kRoutingHeight)
                             .GetReducedFromBottom(kFooterHeight)
                             .GetPadded(-kMargin, -kMargin, -kMargin, 0);
-    graphics->AttachControl(new IPanelControl(module, theme::panel));
-    layOutModule(graphics, module.GetPadded(-kMargin));
+    graphics->AttachControl(new ModulePanel(module, kModuleHeader, colorOfSelected()));
+    layOutModule(graphics, module.GetPadded(-kMargin, -10, -kMargin, -8));
 
     const auto footer = bounds.GetFromBottom(kFooterHeight).GetHPadded(-kMargin - 4);
     statusText = new ITextControl(footer.GetReducedFromRight(180), "", theme::font(14, theme::dimmed, EAlign::Near));
@@ -56,6 +64,9 @@ void GuitarPlugin::layOut(IGraphics* graphics)
         new ITextControl(footer.GetFromRight(170).GetReducedFromRight(14), "", theme::font(14, theme::dimmed, EAlign::Far));
     graphics->AttachControl(statusText);
     graphics->AttachControl(latencyText);
+
+    if (browser.isOpen)
+        layOutBrowser(graphics, belowFavorites, IRECT::MakeXYWH(bounds.L + 190, belowFavorites.T + 2, 720, 470));
 
     graphics->AttachCornerResizer(EUIResizerMode::Scale, false, theme::outline, theme::accent, theme::accent, 14);
     graphics->AttachPopupMenuControl(theme::font(15, theme::text, EAlign::Near));
@@ -65,40 +76,75 @@ void GuitarPlugin::layOut(IGraphics* graphics)
     popup->SetCellBackgroundColor(theme::accent);
     popup->SetItemColor(theme::text);
     popup->SetItemMouseoverColor(theme::window);
-    popup->SetDisabledItemColor(theme::faint);
+    popup->SetDisabledItemColor(theme::menuTitle);
     popup->SetSeparatorColor(theme::outline);
     updateTexts();
 }
 
-void GuitarPlugin::layOutHeader(IGraphics* graphics, const IRECT& area)
+const IColor& GuitarPlugin::colorOfSelected() const
 {
-    graphics->AttachControl(new ITextControl(area.GetFromLeft(300), PLUG_NAME, theme::font(24, theme::text, EAlign::Near)));
-    headerTuner = new TunerDisplay(area.GetCentredInside(330, area.H()));
-    graphics->AttachControl(headerTuner);
-
-    auto rest = area;
-    const auto addButton = [&](float width, const char* label, std::function<void()> action, bool enabled = true)
-    {
-        graphics->AttachControl(new TextButton(rest.GetFromRight(width), label, std::move(action), false, enabled));
-        rest = rest.GetReducedFromRight(width + 6);
-    };
-    addButton(100, "Save Preset", [this] { askForPresetToSave(); });
-    addButton(100, "Load Preset", [this] { askForPresetToLoad(); });
-    rest = rest.GetReducedFromRight(10);
-    addButton(56, "Redo", [this] { stepThroughHistory(redoSteps, undoSteps); }, !redoSteps.empty());
-    addButton(56, "Undo", [this] { stepThroughHistory(undoSteps, redoSteps); }, !undoSteps.empty());
+    const auto graph = engine.graph();
+    const auto* node = graph.find(selectedNode);
+    const auto* type = node != nullptr ? registry().find(node->type) : nullptr;
+    return theme::categoryColor(type != nullptr ? type->category : gtr::ModuleCategory::Utility);
 }
 
-void GuitarPlugin::layOutTemplates(IGraphics* graphics, const IRECT& area)
+void GuitarPlugin::layOutHeader(IGraphics* graphics, const IRECT& area)
 {
-    const auto& templates = gtr::rigTemplates();
-    for (int i = 0; i < int(templates.size()); ++i)
+    graphics->AttachControl(new Logo(area.GetFromLeft(290)));
+    auto rest = area.GetReducedFromLeft(250);
+    const auto take = [&rest](float width, float gap)
     {
-        const auto& entry = templates[size_t(i)];
+        const auto taken = rest.GetFromLeft(width);
+        rest = rest.GetReducedFromLeft(width + gap);
+        return taken.GetMidVPadded(15);
+    };
+    const auto addButton = [&](float width, float gap, const char* label, std::function<void()> action, bool enabled = true)
+    { graphics->AttachControl(new TextButton(take(width, gap), label, std::move(action), false, enabled)); };
+
+    addButton(26, 3, "<", [this] { chooseNeighbour(-1); });
+    presetDisplay = new PresetDisplay(take(286, 3),
+                                      [this]
+                                      {
+                                          library.refresh();
+                                          browser = {.isOpen = !browser.isOpen};
+                                          layoutOutdated = true;
+                                      });
+    graphics->AttachControl(presetDisplay);
+    addButton(26, 8, ">", [this] { chooseNeighbour(1); });
+    addButton(50, 5, "Save", [this] { saveSound(); });
+    addButton(66, 16, "Save As", [this] { askForNameToSave(); });
+    addButton(50, 5, "Undo", [this] { stepThroughHistory(undoSteps, redoSteps); }, !undoSteps.empty());
+    addButton(50, 16, "Redo", [this] { stepThroughHistory(redoSteps, undoSteps); }, !redoSteps.empty());
+    headerTuner = new TunerDisplay(rest.GetMidVPadded(16));
+    graphics->AttachControl(headerTuner);
+}
+
+void GuitarPlugin::layOutFavorites(IGraphics* graphics, const IRECT& area)
+{
+    std::vector<gtr::SoundId> shown;
+    for (const auto& favorite : library.favorites())
+        if (favorite.kind == gtr::SoundId::Kind::BuiltIn ? gtr::findRigTemplate(favorite.name) != nullptr
+                                                         : library.contains(favorite.name))
+            shown.push_back(favorite);
+    if (shown.empty())
+    {
+        graphics->AttachControl(new ITextControl(area, "Give sounds a star in the list of presets to switch to them here",
+                                                 theme::font(14, theme::dimmed)));
+        return;
+    }
+    // Few favorites have room for a description
+    const auto count = int(shown.size());
+    for (int i = 0; i < count; ++i)
+    {
+        const auto& id = shown[size_t(i)];
+        const auto* entry = id.kind == gtr::SoundId::Kind::BuiltIn ? gtr::findRigTemplate(id.name) : nullptr;
+        const auto caption = count > 4 ? std::string() : entry != nullptr ? entry->description : std::string("my preset");
+        const auto gap = count > 4 ? 3.0f : 4.0f;
         graphics->AttachControl(new TextButton(
-            area.SubRectHorizontal(int(templates.size()), i)
-                .GetPadded(i == 0 ? 0 : -4, 0, i + 1 == int(templates.size()) ? 0 : -4, 0),
-            entry.name, [this, &entry] { applyTemplate(entry); }, entry.id == currentTemplate, true, entry.description));
+            area.SubRectHorizontal(std::max(count, 3), i)
+                .GetPadded(i == 0 ? 0 : -gap, 0, i + 1 == std::max(count, 3) ? 0 : -gap, 0),
+            nameOf(id), [this, id] { choose(id); }, id == sound.id, true, caption, true));
     }
 }
 
@@ -160,7 +206,7 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
                           : type != nullptr ? type->name
                                             : std::string();
     const auto title = node != nullptr && !node->label.empty() ? node->label : typeName;
-    const auto titleFont = theme::font(22, theme::text, EAlign::Near);
+    const auto titleFont = theme::strongFont(21, theme::text, EAlign::Near);
     IRECT measured;
     const auto titleWidth = std::min(header.W(), graphics->MeasureText(titleFont, title.c_str(), measured) + 6);
     const auto titleArea = header.GetFromLeft(titleWidth);
@@ -183,7 +229,7 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
             new ITextControl(header, fitText(*graphics, subtitleFont, subtitle, header.W()).c_str(), subtitleFont));
 
     // ---- Files ----
-    auto controls = area.GetReducedFromTop(38);
+    auto controls = area.GetReducedFromTop(kModuleHeader);
     if (auto* module = engine.module(selectedNode))
         for (const auto& property : module->properties())
         {
@@ -216,12 +262,12 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
 
     // One row of large controls or two rows of smaller ones
     const auto count = int(parameters.size());
-    constexpr float largeWidth = 112, largeHeight = 146, smallWidth = 98, smallHeight = 118;
+    constexpr float largeWidth = 112, smallWidth = 98, smallHeight = 118;
     const auto isLarge = float(count) * largeWidth <= controls.W();
     const auto rows = float(count) * smallWidth <= controls.W() ? 1 : 2;
     const auto columns = rows == 1 ? count : (count + 1) / 2;
     const auto width = std::min(isLarge ? largeWidth : smallWidth, controls.W() / float(columns));
-    const auto height = std::min(isLarge ? largeHeight : smallHeight, controls.H() / float(rows));
+    const auto height = std::min(rows == 1 ? width + 46 : smallHeight, controls.H() / float(rows));
     controls = controls.GetReducedFromTop((controls.H() - height * float(rows)) * 0.4f);
     for (size_t i = 0; i < parameters.size(); ++i)
     {
@@ -276,6 +322,7 @@ void GuitarPlugin::forgetControls()
     statusText = latencyText = nullptr;
     headerTuner = largeTuner = nullptr;
     inputMeter = outputMeter = nullptr;
+    presetDisplay = nullptr;
     routingView = nullptr;
     textReceiver = nullptr;
 }
@@ -283,6 +330,8 @@ void GuitarPlugin::forgetControls()
 void GuitarPlugin::OnUIClose()
 {
     forgetControls(); // the window has deleted them
+    browser = {};
+    library.refresh(); // for the next time
 }
 
 void GuitarPlugin::updateEditor()
@@ -326,6 +375,16 @@ void GuitarPlugin::updateTexts()
         inputMeter->show(inputLevels);
     if (outputMeter != nullptr)
         outputMeter->show(outputLevels);
+
+    // Comparing the whole rig at every redraw would be a waste
+    if (const auto now = std::chrono::steady_clock::now(); presetDisplay != nullptr && now >= nextSoundCheck)
+    {
+        nextSoundCheck = now + std::chrono::milliseconds(150);
+        const auto* origin = sound.id.kind == gtr::SoundId::Kind::BuiltIn ? "built-in"
+                             : sound.id.kind == gtr::SoundId::Kind::User  ? "my preset"
+                                                                          : "";
+        presetDisplay->show(nameOf(sound.id), origin, isSoundModified(), browser.isOpen);
+    }
 
     // What the selected module reports is newer than the last message
     const auto* module = engine.module(selectedNode);
@@ -414,7 +473,7 @@ void GuitarPlugin::askForLabel(const IRECT& area, const std::string& nodeId, con
 
 void GuitarPlugin::changeRouting(const std::function<std::string(AudioGraph&)>& change)
 {
-    const HistoryStep step{engine.graph(), currentTemplate};
+    const HistoryStep step{engine.graph(), sound};
     const auto& before = step.graph;
     auto after = before;
     const auto toSelect = change(after);
@@ -431,16 +490,6 @@ void GuitarPlugin::changeRouting(const std::function<std::string(AudioGraph&)>& 
     selectSomethingThatExists();
 }
 
-void GuitarPlugin::applyTemplate(const gtr::RigTemplate& chosen)
-{
-    HistoryStep step{engine.graph(), currentTemplate, true};
-    if (!applyRouting(chosen.graph))
-        return;
-    remember(std::move(step));
-    currentTemplate = chosen.id;
-    selectedNode = chosen.mainNode;
-}
-
 void GuitarPlugin::remember(HistoryStep step)
 {
     undoSteps.push_back(std::move(step));
@@ -453,7 +502,7 @@ void GuitarPlugin::stepThroughHistory(std::vector<HistoryStep>& from, std::vecto
 {
     if (from.empty())
         return;
-    const HistoryStep now{engine.graph(), currentTemplate, from.back().withSettings};
+    const HistoryStep now{engine.graph(), sound, from.back().withSettings};
     auto target = from.back();
     // Settings that were changed since a change of the routing stay
     if (!target.withSettings)
@@ -467,9 +516,12 @@ void GuitarPlugin::stepThroughHistory(std::vector<HistoryStep>& from, std::vecto
         return;
     from.pop_back();
     to.push_back(now);
-    currentTemplate = target.rigTemplate;
-    if (const auto* restored = gtr::findRigTemplate(currentTemplate); target.withSettings && restored != nullptr)
-        selectedNode = restored->mainNode;
+    if (target.withSettings)
+    {
+        sound = target.sound;
+        if (const auto* restored = gtr::findRigTemplate(sound.id.name); sound.id.kind == gtr::SoundId::Kind::BuiltIn && restored)
+            selectedNode = restored->mainNode;
+    }
     selectSomethingThatExists();
 }
 
@@ -495,40 +547,6 @@ void GuitarPlugin::selectSomethingThatExists()
 }
 
 // ================= Files =================
-
-void GuitarPlugin::askForPresetToLoad()
-{
-    WDL_String name, folder;
-    GetUI()->PromptForFile(name, folder, EFileAction::Open, "json",
-                           [this](const WDL_String& file, const WDL_String&)
-                           {
-                               if (file.GetLength() == 0)
-                                   return;
-                               gtr::Preset preset;
-                               auto status = gtr::loadPresetFile(file.Get(), preset);
-                               if (status)
-                               {
-                                   preset.input = engine.savePreset().input; // it fits the guitar that is plugged in now
-                                   status = load(preset);
-                               }
-                               message = status ? "Loaded " + std::string(file.Get()) : status.error;
-                               if (status)
-                                   DirtyParametersFromUI();
-                           });
-}
-
-void GuitarPlugin::askForPresetToSave()
-{
-    WDL_String name("My Rig.json"), folder;
-    GetUI()->PromptForFile(name, folder, EFileAction::Save, "json",
-                           [this](const WDL_String& file, const WDL_String&)
-                           {
-                               if (file.GetLength() == 0)
-                                   return;
-                               const auto status = gtr::savePresetFile(file.Get(), engine.savePreset(file.get_filepart()));
-                               message = status ? "Saved " + std::string(file.Get()) : status.error;
-                           });
-}
 
 void GuitarPlugin::askForFile(const std::string& nodeId, const gtr::PropertyInfo& property)
 {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Presets in the plugin: a list with the built-in sounds and your own presets, with search, renaming, deleting and import. The name of the current sound is always visible and marked when it was edited, and **<** and **>** go through the list. *Save* and *Save As* replace the file dialog
+- The row for quick switching shows favorites, up to eight built-in sounds or own presets. It starts with the four built-in ones
+- Choosing a preset keeps the tuner, the input level and the master level and can be undone. *Load Preset* used to replace them
+- New look of the editor: a drawn ZAT logo in place of the plain title, controls and blocks with depth, lamps that glow, larger knobs with scale marks. Modules that are on but in a muted path now have a dim lamp. The window is 16 points higher
 - New level control for the input, from -24 to +24 dB, with a level meter. It is in the first block, together with the tuner. With a quiet guitar signal the clean templates were up to 14 dB quieter than the lead sound. Turned up until hard strumming reaches about -6 dB, the templates are close to equally loud. It can be automated as "Input Level", and projects from before this change play as they did. It uses the second to last host parameter
 - The template Black Anvil has more mids and less boom, so that it stands out better in a mix
 - Cabinets are equally loud at every sample rate. Projects at 88.2 and 96 kHz were about 3 dB too loud and those at 176.4 and 192 kHz about 6 dB. They now play at the level of a project at 48 kHz

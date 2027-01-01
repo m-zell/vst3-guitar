@@ -4,11 +4,13 @@
 #include "IControls.h"
 #include "EditorControls.h"
 #include "EditorHost.h"
+#include "PresetControls.h"
 #include "RoutingView.h"
 #include "gtr/Engine.h"
-#include "gtr/state/RigTemplates.h"
+#include "gtr/state/PresetLibrary.h"
 
 #include <chrono>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -45,8 +47,9 @@ private:
 
     // ---- Editor.cpp ----
     void layOut(iplug::igraphics::IGraphics* graphics);
+    [[nodiscard]] const iplug::igraphics::IColor& colorOfSelected() const;
     void layOutHeader(iplug::igraphics::IGraphics* graphics, const iplug::igraphics::IRECT& area);
-    void layOutTemplates(iplug::igraphics::IGraphics* graphics, const iplug::igraphics::IRECT& area);
+    void layOutFavorites(iplug::igraphics::IGraphics* graphics, const iplug::igraphics::IRECT& area);
     void layOutModule(iplug::igraphics::IGraphics* graphics, const iplug::igraphics::IRECT& area);
     void layOutParameter(iplug::igraphics::IGraphics* graphics, const iplug::igraphics::IRECT& area,
                          const gtr::ParameterEntry& entry);
@@ -55,24 +58,44 @@ private:
     void updateTexts();
     void setFromEditor(int slot, double normalized);
 
-    void askForPresetToLoad();
-    void askForPresetToSave();
     void askForFile(const std::string& nodeId, const gtr::PropertyInfo& property);
     void askForLabel(const iplug::igraphics::IRECT& area, const std::string& nodeId, const std::string& current);
 
+    /** The sound that was chosen or saved last, also after changes to it. */
+    struct CurrentSound
+    {
+        gtr::SoundId id;
+        std::optional<gtr::AudioGraph> saved; ///< To notice changes. Without it the sound counts as changed.
+    };
     /** What Undo and Redo return to. */
     struct HistoryStep
     {
         gtr::AudioGraph graph;
-        std::string rigTemplate;
-        bool withSettings = false; ///< After a template, which changes all settings. Otherwise only the routing returns.
+        CurrentSound sound;
+        bool withSettings = false; ///< After another sound, which changes all settings. Otherwise only the routing returns.
     };
     bool applyRouting(const gtr::AudioGraph& graph);
-    void applyTemplate(const gtr::RigTemplate& chosen);
     void remember(HistoryStep step);
     void stepThroughHistory(std::vector<HistoryStep>& from, std::vector<HistoryStep>& to);
     void selectSomethingThatExists();
     void updateLevels();
+
+    // ---- Presets.cpp ----
+    static std::string dataFolder();
+    static std::string mainNodeOf(const gtr::AudioGraph& graph);
+    static std::string nameOf(const gtr::SoundId& id);
+    void setCurrentSound(gtr::SoundId id, bool isModified = false);
+    [[nodiscard]] bool isSoundModified() const;
+    void choose(const gtr::SoundId& id);
+    /** The next or the previous one in the list. */
+    void chooseNeighbour(int step);
+    void saveSound();
+    void askForNameToSave();
+    void saveSoundAs(const std::string& name);
+    void askForPresetToImport();
+    PresetBrowser::Actions browserActions();
+    void layOutBrowser(iplug::igraphics::IGraphics* graphics, const iplug::igraphics::IRECT& window,
+                       const iplug::igraphics::IRECT& panel);
 
     // EditorHost
     [[nodiscard]] const gtr::ModuleRegistry& modules() const override { return registry(); }
@@ -88,7 +111,10 @@ private:
     gtr::Engine engine{registry()};
 
     std::string selectedNode = "preamp_a", message;
-    std::string currentTemplate; ///< Id of the template that was chosen last, also after changes to it.
+    gtr::PresetLibrary library{dataFolder()};
+    CurrentSound sound;
+    PresetBrowserState browser;
+    std::chrono::steady_clock::time_point nextSoundCheck;
     std::vector<HistoryStep> undoSteps, redoSteps;
     RoutingView::Scroll routingScroll;
     MeterLevels inputLevels, outputLevels;
@@ -99,6 +125,7 @@ private:
     iplug::igraphics::ITextControl *statusText = nullptr, *latencyText = nullptr;
     TunerDisplay *headerTuner = nullptr, *largeTuner = nullptr;
     LevelMeter *inputMeter = nullptr, *outputMeter = nullptr;
+    PresetDisplay* presetDisplay = nullptr;
     RoutingView* routingView = nullptr;
     TextReceiver* textReceiver = nullptr;
 };

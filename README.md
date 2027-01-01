@@ -16,15 +16,19 @@
 - **Amps:** American Clean/Edge, Modern High-Gain. Each consists of a preamp and a power amp with an **effects loop** between them, and the halves of different amps can be combined.
 - **Cabinet & Microphone:** 1x10, 1x12, 2x12 and 4x12 or your own WAV impulse responses, exchanged while playing. Dynamic, condenser and ribbon microphones with position and distance.
 - **Oversampling** for everything that distorts. *Auto* picks the factor from the sample rate of the project, 1x, 2x and 4x set it by hand
-- **Templates** for quick changes while playing, without a gap: *Morning Glass* (clean), *Velvet Ember* (warm overdrive), *Black Anvil* (high gain with noise gate) and *Comet Trail* (lead, about 3 dB louder)
+- **Built-in sounds** for quick changes while playing, without a gap: *Morning Glass* (clean), *Velvet Ember* (warm overdrive), *Black Anvil* (high gain with noise gate) and *Comet Trail* (lead, about 3 dB louder)
 - **Master level** with meter and clip warning. The auxiliary outputs keep their own level.
-- **Presets** as readable JSON files with the whole rig
+- **Your own presets** in a list that all projects share, with search and favorites for quick switching. Each one is a readable JSON file with the whole rig
 
 ## Using the editor
 
 | Action | How |
 |---|---|
-| Switch to a built-in sound | Click a template in the row below the title. A second click discards your changes to it. |
+| Choose a sound | Click the name at the top to open the list, or go through it with **<** and **>**. Choosing the same sound again discards your changes to it. |
+| Switch quickly | Click a favorite in the row below. The star in the list decides what is there, up to eight sounds. |
+| Save a sound | *Save As* asks for a name. *Save* replaces your own preset. The built-in sounds always stay as they are. |
+| Rename or delete a preset | Point at it in the list |
+| Use a preset file from somewhere else | *Import File...* in the list copies it into your presets |
 | Insert a module | Click a **+** between two blocks |
 | Put an effect into the loop of an amp | Click a **+** in the area marked *Loop*, between preamp and power amp |
 | Move a module | Drag its block onto another **+** |
@@ -41,9 +45,11 @@ Chorus and Flanger are in the loop of the first amp by default. Effects can also
 
 **Noise gate:** put it into the loop of a high-gain amp, directly behind the preamp, where the default rig has *Noise Gate B*. It always listens to the clean guitar, so it closes in the pauses but lets long notes ring. To set it, click its block, mute the strings and read the level of the guitar at the bottom of the window. Turn *Threshold* a little above it. *Attack* is the time the gate takes to open, *Hold* and *Release* decide how it closes. Everything can be changed while playing. The second gate in front of the overdrive is off by default.
 
-A template replaces the whole rig, including the routing and your own impulse responses, but not the tuner, the input level and the master level. *Undo* brings all of it back. To keep a changed template, use *Save Preset*.
+Choosing a sound replaces the whole rig, including the routing and impulse responses, but not the tuner, the input level and the master level. *Undo* brings all of it back. As long as the rig differs from the saved sound, the name is marked with *edited*. Projects contain the complete rig, so they play the same when a preset was changed or is missing on another computer.
 
-Apart from templates, *Undo* and *Redo* only affect the routing, not the settings of the modules. The corner at the lower right scales the window.
+The presets are in `~/Library/Application Support/Zell Audio Tech/ZAT Amp Sim/Presets` on macOS and in `%LOCALAPPDATA%\Zell Audio Tech\ZAT Amp Sim\Presets` on Windows. *Show Folder* opens it. Impulse responses are not part of a preset, it only contains their path.
+
+Apart from choosing a sound, *Undo* and *Redo* only affect the routing, not the settings of the modules. The corner at the lower right scales the window.
 
 The four stock cabinets are calculated, not recorded. For a realistic sound load an impulse response of a real cabinet.
 

@@ -2,6 +2,7 @@
 #include "IControls.h"
 
 #include "EditorControls.h"
+#include "Drawing.h"
 #include "Theme.h"
 
 #include <algorithm>
@@ -35,12 +36,39 @@ std::string fitText(IGraphics& graphics, const IText& font, const std::string& t
     return shorter + "...";
 }
 
+// ================= Logo and panel =================
+
+void Logo::Draw(IGraphics& graphics)
+{
+    constexpr float height = 30;
+    const auto top = mRECT.MH() - height * 0.5f;
+    const auto right = mRECT.L + 4 + drawing::logoLetters(graphics, mRECT.L + 4, top, height);
+    graphics.DrawLine(theme::outline, right + 10, top + 1, right + 10, top + height - 1);
+    const auto words = IRECT(right + 21, top, mRECT.R, top + height);
+    drawing::spacedText(graphics, theme::strongFont(19, theme::text, EAlign::Near), "AMP SIM", words.GetFromTop(18), 3.2f);
+    drawing::spacedText(graphics, theme::font(10.5f, theme::dimmed, EAlign::Near), "ZELL AUDIO TECH", words.GetFromBottom(9),
+                        1.5f);
+}
+
+void ModulePanel::Draw(IGraphics& graphics)
+{
+    drawing::dropShadow(graphics, mRECT, 7);
+    drawing::fillGradient(graphics, mRECT, 7, theme::panelTop, theme::panelBottom);
+    // The lower part is a little darker, divided by an engraved line
+    const auto line = mRECT.T + headerHeight;
+    graphics.FillRoundRect(IColor(40, 0, 0, 0), IRECT(mRECT.L, line, mRECT.R, mRECT.B), 0, 0, 7, 7);
+    graphics.DrawLine(theme::edgeDark, mRECT.L, line, mRECT.R, line);
+    graphics.DrawLine(theme::edgeLight, mRECT.L, line + 1, mRECT.R, line + 1);
+    graphics.DrawRoundRect(theme::edgeLight, mRECT.GetPadded(-0.5f), 7);
+    graphics.FillRoundRect(color, IRECT(mRECT.L, mRECT.T + 13, mRECT.L + 3, line - 13), 0, 2, 2, 0);
+}
+
 // ================= TextButton =================
 
 TextButton::TextButton(const IRECT& bounds, std::string buttonLabel, std::function<void()> buttonAction, bool isLit,
-                       bool isEnabled, std::string buttonCaption)
+                       bool isEnabled, std::string buttonCaption, bool hasLamp)
     : IControl(bounds), label(std::move(buttonLabel)), caption(std::move(buttonCaption)), action(std::move(buttonAction)),
-      lit(isLit), enabled(isEnabled)
+      lit(isLit), enabled(isEnabled), withLamp(hasLamp)
 {
     mIgnoreMouse = !enabled;
 }
@@ -48,18 +76,29 @@ TextButton::TextButton(const IRECT& bounds, std::string buttonLabel, std::functi
 void TextButton::Draw(IGraphics& graphics)
 {
     const auto area = mRECT.GetPadded(-0.5f);
-    const auto& fill = lit ? theme::accentDark : mMouseIsOver ? theme::raisedHover : theme::raised;
-    graphics.FillRoundRect(pressed ? theme::outline : fill, area, 4);
-    graphics.DrawRoundRect(lit ? theme::accent : theme::outline, area, 4);
-    if (!caption.empty())
+    if (enabled && !pressed)
+        graphics.FillRoundRect(theme::edgeDark.WithOpacity(0.5f), area.GetVShifted(1.5f), 5);
+    if (lit)
+        drawing::fillGradient(graphics, area, 5, pressed ? theme::accentDark : theme::litTop, theme::litBottom);
+    else if (!enabled || pressed)
+        drawing::fillGradient(graphics, area, 5, theme::panelBottom, theme::panelTop);
+    else
+        drawing::fillGradient(graphics, area, 5, mMouseIsOver ? theme::outline : theme::raisedTop,
+                              mMouseIsOver ? theme::raisedHover : theme::raisedBottom);
+    graphics.DrawRoundRect(lit ? theme::accent : theme::edgeDark, area, 5);
+    if (withLamp)
     {
-        const auto inside = area.GetHPadded(-12);
-        const auto labelFont = theme::font(16, theme::text, EAlign::Near);
+        drawing::lamp(graphics, area.L + 15, area.MH(), 3.5f, theme::accentLight, lit);
+        const auto inside = area.GetPadded(-28, 0, -12, 0);
+        const auto labelFont = theme::strongFont(16, theme::text, EAlign::Near);
         IRECT measured;
         const auto labelWidth = graphics.MeasureText(labelFont, label.c_str(), measured);
-        graphics.DrawText(labelFont, label.c_str(), inside);
+        graphics.DrawText(labelFont, fitText(graphics, labelFont, label, inside.W()).c_str(), inside);
+        const auto captionRoom = inside.W() - labelWidth - 10;
+        if (caption.empty() || captionRoom < 30)
+            return;
         const auto captionFont = theme::font(13, lit ? theme::text : theme::dimmed, EAlign::Far);
-        graphics.DrawText(captionFont, fitText(graphics, captionFont, caption, inside.W() - labelWidth - 10).c_str(), inside);
+        graphics.DrawText(captionFont, fitText(graphics, captionFont, caption, captionRoom).c_str(), inside);
         return;
     }
     const auto font = theme::font(14, enabled ? theme::text : theme::faint);
@@ -126,17 +165,34 @@ void Knob::Draw(IGraphics& graphics)
     const auto& info = binding.info;
     const auto anchor = info.minimum < 0 && info.maximum > 0 ? start + (end - start) * float(info.toNormalized(0)) : start;
     const auto active = mMouseIsOver || mMouseDown;
-    graphics.DrawArc(theme::outline, x, y, radius, start, end, nullptr, 3);
-    if (std::abs(angle - anchor) > 0.5f)
-        graphics.DrawArc(theme::accent, x, y, radius, std::min(anchor, angle), std::max(anchor, angle), nullptr, 3);
-    graphics.FillCircle(active ? theme::raisedHover : theme::raised, x, y, radius - 5);
-    graphics.DrawCircle(theme::outline, x, y, radius - 5);
-    graphics.DrawRadialLine(theme::text, x, y, angle, radius * 0.35f, radius - 7, nullptr, 2.5f);
+    for (int mark = 0; mark <= 10; ++mark)
+        graphics.DrawRadialLine(theme::faint, x, y, start + (end - start) * 0.1f * float(mark), radius - 1, radius + 2);
+    const auto track = radius - 5;
+    graphics.DrawArc(theme::fieldTop, x, y, track, start, end, nullptr, 4);
+    if (const auto from = std::min(anchor, angle), to = std::max(anchor, angle); to - from > 0.5f)
+    {
+        graphics.DrawArc(theme::accent.WithOpacity(0.2f), x, y, track, from, to, nullptr, 8);
+        graphics.DrawArc(theme::accent, x, y, track, from, to, nullptr, 3);
+    }
+
+    // A metal cap with a bright upper edge above its shadow
+    const auto cap = radius - 10;
+    const auto circle = [&](float size, const IColor& top, const IColor& bottom)
+    {
+        graphics.PathCircle(x, y, size);
+        graphics.PathFill(IPattern::CreateLinearGradient(x, y - size, x, y + size, {{top, 0}, {bottom, 1}}));
+    };
+    graphics.PathCircle(x, y + 4, cap + 4);
+    graphics.PathFill(IPattern::CreateRadialGradient(x, y + 4, cap + 4, {{IColor(200, 0, 0, 0), 0.8f}, {IColor(0, 0, 0, 0), 1}}));
+    circle(cap, theme::capEdgeTop, theme::capEdgeBottom);
+    circle(cap - 1.5f, active ? theme::raisedTop : theme::raised, theme::panelBottom);
+    circle(cap * 0.74f, theme::panelBottom, active ? theme::raisedTop : theme::raised);
+    graphics.DrawRadialLine(theme::text, x, y, angle, cap * 0.42f, cap - 3, nullptr, 3);
 
     const auto number = valueArea();
     if (active)
         graphics.FillRoundRect(theme::raised, number.GetMidHPadded(34).GetPadded(-1), 3);
-    graphics.DrawText(theme::font(14), info.format(plainValue()).c_str(), number);
+    graphics.DrawText(theme::strongFont(14), info.format(plainValue()).c_str(), number);
 }
 
 void Knob::OnMouseDown(float x, float y, const IMouseMod& mod)
@@ -169,10 +225,17 @@ void Switch::Draw(IGraphics& graphics)
 {
     drawLabel(graphics);
     const auto on = GetValue() >= 0.5;
-    const auto body = mRECT.GetReducedFromTop(20).GetReducedFromBottom(22).GetCentredInside(38, 20);
-    graphics.FillRoundRect(on ? theme::accent : mMouseIsOver ? theme::raisedHover : theme::raised, body, 10);
-    graphics.DrawRoundRect(on ? theme::accent : theme::outline, body, 10);
-    graphics.FillCircle(on ? theme::window : theme::dimmed, on ? body.R - 10 : body.L + 10, body.MH(), 7);
+    const auto body = mRECT.GetReducedFromTop(20).GetReducedFromBottom(22).GetCentredInside(46, 24);
+    drawing::recessedField(graphics, body, 12);
+    if (on)
+    {
+        drawing::glowAround(graphics, body, 12, theme::accent);
+        drawing::fillGradient(graphics, body.GetPadded(-1), 11, theme::accentDeep, theme::accent);
+    }
+    const auto handle = (on ? body.GetFromRight(body.H()) : body.GetFromLeft(body.H())).GetPadded(-3);
+    drawing::dropShadow(graphics, handle.GetPadded(-2), 7);
+    drawing::fillGradient(graphics, handle, 9, on || mMouseIsOver ? theme::metalLight : theme::metalDark,
+                          on || mMouseIsOver ? theme::metalDark : theme::faint);
     graphics.DrawText(theme::font(14, on ? theme::text : theme::dimmed), on ? "On" : "Off", mRECT.GetFromBottom(22));
 }
 
@@ -199,7 +262,7 @@ void ChoiceList::Draw(IGraphics& graphics)
     drawLabel(graphics);
     const auto rows = std::min(count(), kVisible);
     const auto all = rowArea(0).Union(rowArea(rows - 1));
-    graphics.FillRoundRect(theme::raised, all, 4);
+    drawing::recessedField(graphics, all.GetPadded(2), 5);
     for (int row = 0; row < rows; ++row)
     {
         const auto index = firstVisible() + row;
@@ -207,7 +270,7 @@ void ChoiceList::Draw(IGraphics& graphics)
         const auto area = rowArea(row);
         if (chosen)
         {
-            graphics.FillRoundRect(theme::accentDark, area, 4);
+            drawing::fillGradient(graphics, area, 4, theme::litTop, theme::litBottom);
             graphics.DrawRoundRect(theme::accent, area.GetPadded(-0.5f), 4);
         }
         const auto font = theme::font(14, chosen ? theme::text : theme::dimmed);
@@ -244,7 +307,7 @@ void TunerDisplay::show(bool isOn, const gtr::Tuner::Reading& newReading)
 
 void TunerDisplay::Draw(IGraphics& graphics)
 {
-    graphics.FillRoundRect(theme::canvas, mRECT, 4);
+    drawing::recessedField(graphics, mRECT.GetPadded(-0.5f), 5);
     const auto valid = on && reading.valid();
     const auto inTune = valid && std::abs(reading.cents) < 3;
     const auto size = std::min(mRECT.H() * 0.62f, 44.0f);
@@ -309,7 +372,7 @@ void LevelMeter::OnMouseDown(float, float, const IMouseMod&)
 void LevelMeter::Draw(IGraphics& graphics)
 {
     constexpr float top = 6, warning = -6, barHeight = 12;
-    graphics.FillRoundRect(theme::canvas, mRECT, 4);
+    drawing::recessedField(graphics, mRECT.GetPadded(-0.5f), 5);
     const auto inside = mRECT.GetPadded(-14, -10, -14, -8);
 
     const auto header = inside.GetFromTop(22);

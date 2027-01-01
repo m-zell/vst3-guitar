@@ -12,18 +12,24 @@ endif()
 iplug_add_plugin(ZATAmpSim
     SOURCES
         config.h
+        Drawing.cpp
+        Drawing.h
         Editor.cpp
         EditorControls.cpp
         EditorControls.h
         EditorHost.h
         Plugin.cpp
         Plugin.h
+        PresetControls.cpp
+        PresetControls.h
+        Presets.cpp
         RoutingLayout.cpp
         RoutingLayout.h
         RoutingView.cpp
         RoutingView.h
         Theme.h
     RESOURCES
+        resources/fonts/Roboto-Medium.ttf
         resources/fonts/Roboto-Regular.ttf
     FORMATS ${GUITAR_FORMATS}
     LINK dsp_core)
