@@ -29,6 +29,13 @@ float distance(float x1, float y1, float x2, float y2)
     return std::hypot(x1 - x2, y1 - y2);
 }
 
+std::string decibelText(double level)
+{
+    char text[48];
+    std::snprintf(text, sizeof text, "%.1f dB", std::round(level * 10) / 10 + 0.0);
+    return text;
+}
+
 } // namespace
 
 RoutingView::RoutingView(const IRECT& bounds, EditorHost& editorHost, AudioGraph currentGraph, Scroll& position)
@@ -58,7 +65,7 @@ std::string RoutingView::titleOf(const std::string& id) const
     if (id == AudioGraph::kInput)
         return "Tuner";
     if (id == AudioGraph::kMainOutput)
-        return "Main Out";
+        return "Master Out";
     const auto* node = graph.find(id);
     if (node == nullptr)
         return id;
@@ -83,7 +90,8 @@ bool RoutingView::isActive(const std::string& id) const
 
 std::vector<double> RoutingView::shownValues() const
 {
-    std::vector<double> values{host.valueOf(lampAddress(AudioGraph::kInput))};
+    std::vector<double> values{host.valueOf(lampAddress(AudioGraph::kInput)),
+                               host.valueOf(std::string(gtr::Engine::kOutputId) + "/level"), host.outputHasClipped() ? 1.0 : 0.0};
     for (const auto& node : graph.nodes())
     {
         values.push_back(host.valueOf(lampAddress(node.id)));
@@ -384,7 +392,8 @@ void RoutingView::drawBlock(IGraphics& graphics, const RoutingLayout::Block& blo
 
     const auto& color =
         isOutput || type == nullptr ? theme::categoryColor(gtr::ModuleCategory::Utility) : theme::categoryColor(type->category);
-    graphics.FillRoundRect(lively ? color : theme::outline, area, 6);
+    const auto clipped = isOutput && host.outputHasClipped();
+    graphics.FillRoundRect(clipped ? theme::clip : lively ? color : theme::outline, area, 6);
     graphics.FillRoundRect(isHovered ? theme::raisedHover : theme::panel, area.GetReducedFromTop(4), 2, 2, 6, 6);
     graphics.DrawRoundRect(isSelected || isTarget ? theme::accent : theme::outline, area, 6, nullptr,
                            isSelected || isTarget ? 2.0f : 1.0f);
@@ -410,7 +419,7 @@ void RoutingView::drawBlock(IGraphics& graphics, const RoutingLayout::Block& blo
         return graphics.MeasureText(font, text.c_str(), measured) <= width;
     };
     const auto texts = area.GetReducedFromTop(17).GetReducedFromBottom(5);
-    const auto hasValues = isPath(block.id);
+    const auto hasValues = isPath(block.id) || isOutput;
     if (hasValues || fits(title))
         graphics.DrawText(font, fitText(graphics, font, title, width).c_str(), hasValues ? texts.GetFromTop(15) : texts);
     else
@@ -427,7 +436,11 @@ void RoutingView::drawBlock(IGraphics& graphics, const RoutingLayout::Block& blo
             graphics.DrawText(font, fitText(graphics, font, title.substr(split), width).c_str(), texts.GetFromBottom(15));
         }
     }
-    if (hasValues)
+    if (isOutput)
+        graphics.DrawText(theme::font(12, clipped ? theme::clip : theme::dimmed),
+                          clipped ? "CLIP" : decibelText(host.valueOf(std::string(gtr::Engine::kOutputId) + "/level")).c_str(),
+                          texts.GetFromBottom(15));
+    else if (hasValues)
         drawPathValues(graphics, block.id, texts.GetFromBottom(15), theme::dimmed);
 
     // Unusual for a guitar rig, but useful for effects that a studio would add to the recorded sound
@@ -461,10 +474,8 @@ void RoutingView::drawBlock(IGraphics& graphics, const RoutingLayout::Block& blo
 
 void RoutingView::drawPathValues(IGraphics& graphics, const std::string& id, const IRECT& area, const IColor& color)
 {
-    char text[48];
-    const auto level = host.valueOf(id + "/level"), pan = std::round(host.valueOf(id + "/pan"));
-    std::snprintf(text, sizeof text, "%.1f dB", std::round(level * 10) / 10 + 0.0);
-    std::string values = isActive(id) ? text : "Muted";
+    const auto pan = std::round(host.valueOf(id + "/pan"));
+    std::string values = isActive(id) ? decibelText(host.valueOf(id + "/level")) : "Muted";
     if (pan != 0)
         values += (pan < 0 ? " L" : " R") + std::to_string(int(std::abs(pan)));
     if (host.valueOf(id + "/invert") >= 0.5)
@@ -542,10 +553,7 @@ void RoutingView::OnMouseUp(float x, float y, const IMouseMod& mod)
         case Part::Plus: openPlusMenu(layout.wires[pressed.wire]); break;
         case Part::Split: openSplitMenu(layout.wires[pressed.wire]); break;
         case Part::Block:
-        case Part::Port:
-            if (pressed.id != AudioGraph::kMainOutput)
-                host.select(pressed.id == AudioGraph::kInput ? gtr::Engine::kTunerId : pressed.id);
-            break;
+        case Part::Port: host.select(pressed.id == AudioGraph::kInput ? gtr::Engine::kTunerId : pressed.id); break;
         case Part::Background: break;
     }
 }
@@ -683,7 +691,7 @@ void RoutingView::addSplitItems(IPopupMenu& target, const std::string& id, const
 
     // Most paths run to the end, so that is the first choice
     target.AddItem("New parallel path from here to", -1, IPopupMenu::Item::kTitle);
-    add("The end (Main Out)", AudioGraph::kMainOutput);
+    add("The end (Master Out)", AudioGraph::kMainOutput);
     auto joins = editing::joinsFor(graph, id);
     joins.pop_back(); // the main output
     if (!joins.empty())

@@ -28,7 +28,7 @@ public:
     [[nodiscard]] std::string status() const override;
 
 private:
-    ParameterRef<float> threshold, hold, release, reduction;
+    ParameterRef<float> threshold, attack, hold, release, reduction;
 
     double sampleRate = 48000;
     OnePole rumble;

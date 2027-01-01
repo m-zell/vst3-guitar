@@ -26,7 +26,7 @@ The choice can be reversed. `plugin/` is the only folder that knows iPlug2, and 
           │  gtr::Engine
  ─────────┼──────────────────────────────────────────────────────
  dsp_core/│            C++20 and nlohmann/json, nothing else
-          ├─ Tuner
+          ├─ Tuner, MasterOutput
           ├─ AudioGraph ──► GraphProcessor ──► IAudioModule ...
           ├─ HostParameterMap, Preset
           └─ IRLoader
@@ -51,7 +51,7 @@ input ─► Tuner ─► Gate ─► Overdrive ─► Distortion ─┬─► P
                                                    └─► Direct path (muted) ─────────────────────────────────────────────┘
 ```
 
-The tuner is part of the engine and not of the graph, so nothing can be placed in front of it. Everything after it is an `AudioGraph`: nodes and connections without loops.
+The tuner is part of the engine and not of the graph, so nothing can be placed in front of it. Everything after it is an `AudioGraph`: nodes and connections without loops. Behind `output.main` the engine applies the **master level** and measures the peaks for the meter. Like the tuner this is not part of the graph: it cannot be removed, and templates and *Undo* leave it alone. The auxiliary outputs do not pass through it.
 
 - **Splitting** is a node with several outgoing connections, **summing** a node or output with several incoming ones.
 - **Level, pan, phase invert and mute** of a path are a normal module, `utility.path`.
@@ -101,14 +101,23 @@ Modules whose id and type stay the same survive a change of the graph, so a dela
 
 **Latency:** at every sum the player delays the faster paths, and at the end it aligns all outputs. A bypassed module is replaced by a delay of the same length. This keeps parallel amps in phase, whatever is switched on. The oversampler has the same latency for every factor (27 samples), and the convolver has none. The default rig reports 108 samples.
 
+**Oversampling:** every distorting module names the factor it needs at 44.1 and 48 kHz. *Auto* takes the smallest factor that reaches the same internal rate, because that rate decides how much aliasing becomes audible:
+
+| Project | Clean amp, high-gain power amp | Overdrive, Heavy Distortion, Swedish Chainsaw, high-gain preamp |
+|---|---|---|
+| 44.1 or 48 kHz | 2x | 4x |
+| 88.2 or 96 kHz | 1x | 2x |
+| 176.4 or 192 kHz | 1x | 1x |
+
 ## Parameters
 
 A module describes each parameter once: id, label, unit, range and scale. Host, editor, presets and `guitar_render` use this description. The address of a parameter is `node/parameter`, for example `preamp_a/treble`.
 
 Hosts expect a list of parameters that never changes, while the graph can. `HostParameterMap` therefore offers 160 fixed slots:
 
-- The first 93 belong to the tuner and the **default rig**. They have real names and ranges and never move.
-- The others are called "Slot 94" and so on. Modules that a preset adds take them. Their display text comes from the module behind them.
+- The first 95 belong to the tuner and the **default rig**. They have real names and ranges and never move.
+- The last one is the master level. There it stays, however many parameters the default rig gets.
+- The others are called "Slot 96" and so on. Modules that a preset adds take them. Their display text comes from the module behind them.
 - Presets and projects save the assignment. The slot of a removed module stays reserved until no unused slot is left.
 
 Automation takes effect at the start of a host block, not at the exact sample.
@@ -127,7 +136,7 @@ A project remembers which template was chosen last (`template` in the JSON), but
 
 | Module | Method |
 |---|---|
-| Noise Gate | Level of the clean guitar with 6 dB hysteresis and hold, opens in 1 ms, closes evenly in decibels |
+| Noise Gate | Level of the clean guitar with 6 dB hysteresis and hold, opens linearly within the attack time, closes evenly in decibels |
 | Overdrive | Clipping beside the clean signal, with gain and filters from the component values of the classic circuit |
 | Heavy Distortion | Two clipping stages with a tight control in front and a three-band equaliser |
 | Swedish Chainsaw | Nodal simulation of the complete pedal circuit, compared with ngspice, see [docs/CHAINSAW.md](docs/CHAINSAW.md) |

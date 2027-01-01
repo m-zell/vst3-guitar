@@ -22,9 +22,17 @@ public:
     static constexpr int kMaxFactor = 4;
     static constexpr int kLatency = 27;
 
-    /** The parameter that every module with an oversampler should offer. Index 0, 1, 2 stands for 1x, 2x, 4x. */
-    static ParameterInfo parameter(int defaultIndex);
-    static int factorFromIndex(int index) noexcept { return 1 << index; }
+    /**
+        The parameter that every module with an oversampler should offer. Index 0, 1, 2 stands for 1x, 2x, 4x and
+        3 for Auto, the default. Auto comes last because presets and projects store the index.
+    */
+    static ParameterInfo parameter();
+
+    /**
+        The factor for a value of parameter(). `standardFactor` is what the module needs at 44.1 and 48 kHz. Auto takes
+        the smallest factor that reaches the same internal rate, so a project at 96 kHz gets by with half of it.
+    */
+    static int factorFor(int index, int standardFactor, double sampleRate) noexcept;
 
     Oversampler();
     void prepare(int maxBlockSize);

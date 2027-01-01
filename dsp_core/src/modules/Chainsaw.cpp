@@ -48,7 +48,7 @@ Chainsaw::Chainsaw(const ModuleContext&)
     : ModuleBase(moduleInfo()), distortion(add(ParameterInfo::continuous("distortion", "Distortion", 0, 10, 10))),
       low(add(ParameterInfo::continuous("low", "Low", 0, 10, 10))),
       high(add(ParameterInfo::continuous("high", "High", 0, 10, 10))),
-      level(add(ParameterInfo::continuous("level", "Level", 0, 10, 5))), oversampling(add(Oversampler::parameter(2)))
+      level(add(ParameterInfo::continuous("level", "Level", 0, 10, 5))), oversampling(add(Oversampler::parameter()))
 {
 }
 
@@ -257,7 +257,7 @@ float Chainsaw::processSample(ChannelState& state, float input) const noexcept
 
 void Chainsaw::process(AudioBuffer& buffer) noexcept
 {
-    const auto factor = Oversampler::factorFromIndex(oversampling.get());
+    const auto factor = Oversampler::factorFor(oversampling.get(), 4, sampleRate);
     const auto rate = sampleRate * factor;
 
     auto moved = distortionValue.advance(distortion.get());

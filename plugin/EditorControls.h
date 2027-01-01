@@ -3,6 +3,7 @@
 #include "EditorHost.h"
 #include "gtr/dsp/Tuner.h"
 
+#include <array>
 #include <functional>
 #include <string>
 
@@ -119,6 +120,40 @@ public:
 private:
     bool on = false;
     gtr::Tuner::Reading reading;
+};
+
+/** What the meter of the main output shows. Survives the window, so that no overload goes unnoticed. */
+struct OutputLevels
+{
+    static constexpr float kFloor = -60;
+
+    std::array<float, 2> decibels{kFloor, kFloor}; ///< Rises at once and falls slowly.
+    float highest = kFloor;                        ///< Since the last reset.
+    bool clipped = false;                          ///< Exceeded 0 dB since the last reset.
+
+    /** Takes the peaks since the last call, 1 is full scale. */
+    void update(const std::array<float, 2>& peaks, double secondsSinceLastCall);
+    void reset()
+    {
+        highest = kFloor;
+        clipped = false;
+    }
+    bool operator==(const OutputLevels&) const = default;
+};
+
+/** Two bars, the highest level and a clip warning that stays until a click resets it. */
+class LevelMeter final : public iplug::igraphics::IControl
+{
+public:
+    LevelMeter(const iplug::igraphics::IRECT& bounds, const OutputLevels& current, std::function<void()> reset);
+
+    void show(const OutputLevels& newLevels);
+    void Draw(iplug::igraphics::IGraphics& graphics) override;
+    void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
+
+private:
+    OutputLevels levels;
+    const std::function<void()> onReset;
 };
 
 /** Invisible. iPlug2 needs a control that receives the text of a text field. */

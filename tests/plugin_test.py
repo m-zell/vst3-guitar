@@ -42,7 +42,8 @@ path, render = (str(Path(name).resolve()) for name in sys.argv[1:])    # hosts o
 guitar = load_plugin(path)
 check(guitar.is_effect, "is an effect")
 check(guitar.preamp_a_volume == 4 and guitar.cabinet_b_enclosure == "4x12", "starts with the default rig")
-check("slot_160" in guitar.parameters, "offers all host slots")
+check("slot_159" in guitar.parameters, "offers all host slots")
+check(guitar.master_output_level_db == 0, "has the master level at 0 dB")
 
 signal = pluck(110)
 stereo = np.stack([signal, signal])
@@ -60,12 +61,14 @@ compare(guitar, "sounds like the engine itself")
 guitar.path_a_mute = True
 guitar.path_b_mute = False
 guitar.preamp_b_gain = 8
-settings = ("--set", "path_a/mute=1", "--set", "path_b/mute=0", "--set", "preamp_b/gain=8")
+guitar.master_output_level_db = -6
+settings = ("--set", "path_a/mute=1", "--set", "path_b/mute=0", "--set", "preamp_b/gain=8",
+            "--set", "output.main/level=-6")
 compare(guitar, "follows its parameters", *settings)
 
 copy = load_plugin(path)
 copy.raw_state = guitar.raw_state
-check(abs(copy.preamp_b_gain - 8) < 0.01 and copy.path_a_mute, "a project keeps all settings")
+check(abs(copy.preamp_b_gain - 8) < 0.01 and abs(copy.master_output_level_db + 6) < 0.01 and copy.path_a_mute, "a project keeps all settings")
 compare(copy, "sounds the same after loading a project", *settings)
 
 print(failures, "failed")

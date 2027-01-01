@@ -10,7 +10,6 @@ namespace
 {
 
 constexpr float kHysteresis = 0.5f; // closes 6 dB below the threshold, so that a fading note does not flutter
-constexpr double kAttackSeconds = 0.001;
 constexpr double kMeterSeconds = 0.3;
 
 } // namespace
@@ -24,6 +23,7 @@ const ModuleInfo& NoiseGate::moduleInfo()
 // The shortest hold still bridges the zero crossings of the lowest notes
 NoiseGate::NoiseGate(const ModuleContext&)
     : ModuleBase(moduleInfo()), threshold(add(ParameterInfo::continuous("threshold", "Threshold", -90, -20, -55, "dB"))),
+      attack(add(ParameterInfo::continuous("attack", "Attack", 0.1f, 100, 1, "ms", ParameterScale::Logarithmic))),
       hold(add(ParameterInfo::continuous("hold", "Hold", 15, 500, 40, "ms", ParameterScale::Logarithmic))),
       release(add(ParameterInfo::continuous("release", "Release", 5, 1000, 80, "ms", ParameterScale::Logarithmic))),
       reduction(add(ParameterInfo::continuous("reduction", "Reduction", 6, 100, 100, "dB")))
@@ -56,7 +56,7 @@ void NoiseGate::listen(const AudioBuffer& guitar) noexcept
     const auto closeAt = openAt * kHysteresis;
     const auto floor = decibelsToGain(-reduction.get());
     const auto holdLength = int(sampleRate * 0.001 * double(hold.get()));
-    const auto attackStep = float(1.0 / (sampleRate * kAttackSeconds));
+    const auto attackStep = float(1.0 / (sampleRate * 0.001 * double(attack.get())));
     const auto releaseFactor = float(std::pow(10.0, -3.0 / (sampleRate * 0.001 * double(release.get())))); // 60 dB
 
     float loudest = 0.0f;

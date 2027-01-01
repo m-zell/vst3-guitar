@@ -15,8 +15,9 @@
 - **Effects:** Noise Gate, Overdrive, Heavy Distortion, [Swedish Chainsaw](docs/CHAINSAW.md), Chorus, Flanger
 - **Amps:** American Clean/Edge, Modern High-Gain. Each consists of a preamp and a power amp with an **effects loop** between them, and the halves of different amps can be combined.
 - **Cabinet & Microphone:** 1x10, 1x12, 2x12 and 4x12 or your own WAV impulse responses, exchanged while playing. Dynamic, condenser and ribbon microphones with position and distance.
-- **Oversampling** 1x, 2x or 4x for everything that distorts
+- **Oversampling** for everything that distorts. *Auto* picks the factor from the sample rate of the project, 1x, 2x and 4x set it by hand
 - **Templates** for quick changes while playing, without a gap: *Morning Glass* (clean), *Velvet Ember* (warm overdrive), *Black Anvil* (high gain with noise gate) and *Comet Trail* (lead, about 3 dB louder)
+- **Master level** with meter and clip warning. The auxiliary outputs keep their own level.
 - **Presets** as readable JSON files with the whole rig
 
 ## Using the editor
@@ -31,14 +32,15 @@
 | Split the signal into a parallel path | Click the **fork** below a **+** and choose where the path ends, or drag the fork to a later block |
 | Copy a path with all its modules | *Duplicate Path* |
 | Set level, pan and phase of a path | Click its path strip |
+| Set the volume of the whole rig | Click *Master Out*. It turns red when the signal was louder than 0 dB, until you click the meter. |
 | Replace, rename, remove, send to an auxiliary output | Buttons next to the name of the module, or right-click the block |
 | Enter a number, reset a knob | Click the number, double-click the knob |
 
 Chorus and Flanger are in the loop of the first amp by default. Effects can also be placed after the cabinet, like in a studio after the recording. The editor marks them with *Behind Speaker*.
 
-**Noise gate:** put it into the loop of a high-gain amp, directly behind the preamp, where the default rig has *Noise Gate B*. It always listens to the clean guitar, so it closes in the pauses but lets long notes ring. To set it, click its block, mute the strings and read the level of the guitar at the bottom of the window. Turn *Threshold* a little above it. The second gate in front of the overdrive is off by default.
+**Noise gate:** put it into the loop of a high-gain amp, directly behind the preamp, where the default rig has *Noise Gate B*. It always listens to the clean guitar, so it closes in the pauses but lets long notes ring. To set it, click its block, mute the strings and read the level of the guitar at the bottom of the window. Turn *Threshold* a little above it. *Attack* is the time the gate takes to open, *Hold* and *Release* decide how it closes. Everything can be changed while playing. The second gate in front of the overdrive is off by default.
 
-A template replaces the whole rig, including the routing and your own impulse responses, but not the tuner. *Undo* brings all of it back. To keep a changed template, use *Save Preset*.
+A template replaces the whole rig, including the routing and your own impulse responses, but not the tuner and the master level. *Undo* brings all of it back. To keep a changed template, use *Save Preset*.
 
 Apart from templates, *Undo* and *Redo* only affect the routing, not the settings of the modules. The corner at the lower right scales the window.
 

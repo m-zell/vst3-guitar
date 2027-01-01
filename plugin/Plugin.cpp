@@ -4,9 +4,9 @@
 
 using namespace iplug;
 
-static_assert(int(gtr::HostParameterMap::kNumSlots) == 160, "Hosts identify the plugin by its number of parameters");
+static_assert(gtr::Engine::kNumHostSlots == 160, "Hosts identify the plugin by its number of parameters");
 
-GuitarPlugin::GuitarPlugin(const InstanceInfo& info) : Plugin(info, MakeConfig(gtr::HostParameterMap::kNumSlots, 1))
+GuitarPlugin::GuitarPlugin(const InstanceInfo& info) : Plugin(info, MakeConfig(gtr::Engine::kNumHostSlots, 1))
 {
     defineParameters();
     currentTemplate = gtr::rigTemplates().front().id; // which is the default rig
@@ -53,7 +53,7 @@ void GuitarPlugin::defineParameters()
     for (int slot = 0; slot < NParams(); ++slot)
     {
         auto* target = GetParam(slot);
-        const auto* entry = slot < engine.numPinnedSlots() ? entryOfSlot(slot) : nullptr;
+        const auto* entry = engine.isPinned(slot) ? entryOfSlot(slot) : nullptr;
         if (entry == nullptr)
         {
             const auto display = [this, slot](double value, WDL_String& text)
@@ -178,5 +178,6 @@ void GuitarPlugin::ProcessBlock(sample** inputs, sample** outputs, int numFrames
 void GuitarPlugin::OnIdle()
 {
     engine.housekeeping();
+    updateOutputLevels();
     updateEditor();
 }
