@@ -7,6 +7,7 @@
 #include "RoutingView.h"
 #include "Theme.h"
 #include "gtr/graph/GraphEditing.h"
+#include "gtr/graph/PlacementRules.h"
 #include "gtr/state/RigTemplates.h"
 
 #include <algorithm>
@@ -154,6 +155,11 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
     const auto* node = graph.find(selectedNode);
     const auto* type = node != nullptr ? registry().find(node->type) : nullptr;
     const auto isTuner = selectedNode == gtr::Engine::kTunerId, isOutput = selectedNode == gtr::Engine::kOutputId;
+
+    placementHint.clear();
+    for (const auto& problem : gtr::placement::problemsOf(graph, registry()))
+        if (problem.node == selectedNode)
+            placementHint = problem.text + ". Drag it to another place.";
 
     // ---- Name and actions ----
     auto header = area.GetFromTop(26);
@@ -389,10 +395,12 @@ void GuitarPlugin::updateTexts()
     // What the selected module reports is newer than the last message
     const auto* module = engine.module(selectedNode);
     const auto status = module != nullptr ? module->status() : std::string();
-    show(statusText, !status.empty()    ? status
-                     : !message.empty() ? message
-                                        : "Click + to insert a module.  Click the fork below it to split the signal into a "
-                                          "parallel path.  Drag a block to move it.  Right-click for more.");
+    show(statusText, !refusal.empty()         ? refusal
+                     : !status.empty()        ? status
+                     : !message.empty()       ? message
+                     : !placementHint.empty() ? placementHint
+                                              : "Click + to insert a module.  Click the fork below it to split the signal into a "
+                                                "parallel path.  Drag a block to move it.  Right-click for more.");
     show(latencyText, "Latency " + std::to_string(engine.latencySamples()) + " samples");
 }
 
@@ -445,7 +453,13 @@ void GuitarPlugin::select(const std::string& nodeId)
         return;
     selectedNode = nodeId;
     message.clear();
+    refusal.clear();
     layoutOutdated = true;
+}
+
+void GuitarPlugin::tell(const std::string& text)
+{
+    refusal = text;
 }
 
 void GuitarPlugin::askForText(const IRECT& area, const std::string& text, std::function<void(const std::string&)> done)
@@ -477,7 +491,11 @@ void GuitarPlugin::changeRouting(const std::function<std::string(AudioGraph&)>& 
     const auto& before = step.graph;
     auto after = before;
     const auto toSelect = change(after);
-    if (toSelect.empty() || !applyRouting(after))
+    if (toSelect.empty())
+        return;
+    if (const auto status = gtr::placement::checkChange(before, after, registry()); !status)
+        return tell("Not possible: " + status.error);
+    if (!applyRouting(after))
         return;
     remember(step);
 
@@ -529,6 +547,7 @@ bool GuitarPlugin::applyRouting(const AudioGraph& graph)
 {
     const auto status = engine.setGraph(graph);
     message = status.error;
+    refusal.clear();
     layoutOutdated = true;
     if (!status)
         return false;

@@ -105,12 +105,15 @@ private:
     [[nodiscard]] const std::string& selected() const override { return selectedNode; }
     void select(const std::string& nodeId) override;
     void changeRouting(const std::function<std::string(gtr::AudioGraph&)>& change) override;
+    void tell(const std::string& text) override;
     void askForText(const iplug::igraphics::IRECT& area, const std::string& text,
                     std::function<void(const std::string&)> done) override;
 
     gtr::Engine engine{registry()};
 
     std::string selectedNode = "preamp_a", message;
+    std::string refusal;       ///< Why the last change of the routing was not possible.
+    std::string placementHint; ///< What is wrong with the place of the selected module.
     gtr::PresetLibrary library{dataFolder()};
     CurrentSound sound;
     PresetBrowserState browser;

@@ -12,7 +12,7 @@
     The signal flow as blocks and wires, and everything the mouse can do with it:
 
     - Click a block to edit it, click its lamp to bypass it (or to mute a path), right-click it for more.
-    - Drag a block onto a "+" to move it there.
+    - Drag a block onto a "+" to move it there. Places that do not suit the module are crossed out meanwhile.
     - Click a "+" to insert a module at this place.
     - Click the fork below a "+" to split the signal there into a parallel path.
     - Drag from the fork, or from the dot at the right side of a block, to a later block to do the same.
@@ -93,6 +93,8 @@ private:
     [[nodiscard]] int dropWireAt(float x, float y) const;
     /** The block at which a new path would end, or an empty string. */
     [[nodiscard]] std::string pathTargetAt(float x, float y) const;
+    /** Whether the rules of gtr::placement allow to drop the pressed block there, and if not, why. */
+    [[nodiscard]] gtr::Status canDropOn(size_t wire) const;
     void limitScroll();
     void showSelected();
 
@@ -114,13 +116,14 @@ private:
 
     // ---- Menus ----
     void addItem(iplug::igraphics::IPopupMenu& target, const std::string& text, Action action, bool isEnabled = true);
-    /** Receives the chosen type. A complete amp is given by its preamp and needs the matching power amp as well. */
-    using ModuleChosen = std::function<void(const gtr::ModuleInfo& type, bool isCompleteAmp)>;
-    [[nodiscard]] ModuleChosen inserting(std::function<std::string(gtr::AudioGraph&, const gtr::ModuleInfo&)> insert);
-    [[nodiscard]] ModuleChosen replacing(const std::string& id);
-    /** `old` is the module that will be replaced, if there is one. */
-    void addModuleItems(iplug::igraphics::IPopupMenu& target, const ModuleChosen& chosen, const gtr::ModuleInfo* old = nullptr);
-    void addSubmenu(const std::string& text, const ModuleChosen& chosen, const gtr::ModuleInfo* old = nullptr);
+    /** Puts the chosen type into a graph and returns its id. A complete amp is given by its preamp and needs the matching power
+        amp as well. */
+    using ModuleEdit = std::function<std::string(gtr::AudioGraph&, const gtr::ModuleInfo& type, bool isCompleteAmp)>;
+    [[nodiscard]] ModuleEdit inserting(std::function<std::string(gtr::AudioGraph&, const gtr::ModuleInfo&)> insert);
+    [[nodiscard]] ModuleEdit replacing(const std::string& id);
+    /** `old` is the module that will be replaced, if there is one. Types that do not suit the place are disabled. */
+    void addModuleItems(iplug::igraphics::IPopupMenu& target, const ModuleEdit& edit, const gtr::ModuleInfo* old = nullptr);
+    void addSubmenu(const std::string& text, const ModuleEdit& edit, const gtr::ModuleInfo* old = nullptr);
     /** `split` adds a path that ends in front of the given block. */
     using Split = std::function<std::string(gtr::AudioGraph&, const std::string& join)>;
     /** The places at which a path can end that starts in front of `id`. */
@@ -137,6 +140,8 @@ private:
     Scroll& scroll;
     RoutingLayout layout;
     std::vector<double> lastValues;
+    std::vector<std::string> misplaced; ///< Blocks that break a rule of gtr::placement, from an older project or preset.
+    std::vector<bool> dropAllowed;      ///< For each wire while a block is dragged.
 
     Hit hovered, pressed;
     bool dragging = false;

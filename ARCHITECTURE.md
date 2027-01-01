@@ -75,6 +75,8 @@ Every signal is stereo and in 32-bit float. A mono input feeds both sides. The e
 
 `gtr::editing` in `graph/GraphEditing.h` contains the changes that a user makes: insert, move, replace, remove, add or copy a path. They are functions on the plain `AudioGraph` and never leave a loop or a dead end behind, which the tests check with random sequences. If the last module of a parallel path is removed, the path disappears with it, because a bare wire would suddenly let the dry signal through.
 
+**Placement rules** are in `graph/PlacementRules.h`. They depend only on the `ModuleCategory`, so a new module needs nothing for them. `GuitarPlugin::changeRouting()` compares the rig before and after every change and refuses it if it breaks a rule in a new way. Menus and dragging try each change on a copy first. Neither the engine nor `gtr::editing` enforces the rules, so that existing projects and presets keep playing unchanged, and problems that a rig already has do not block editing or repairing it. Every problem is found by following the connections, because parallel paths can bring a cabinet both an amplified and a plain signal.
+
 `plugin/RoutingLayout` calculates the position of every block from the connections, so presets contain no coordinates. The editor works on a copy of the graph, passes the result to `Engine::setGraph()` and then builds its controls again. Controls keep no pointers to modules, because these can disappear with any change.
 
 ## Threads

@@ -11,7 +11,7 @@
 ## What it does
 
 - **Tuner** in front of everything, with mute
-- **Free routing:** effects in any order, two or more amps in parallel, each path with level, pan and phase invert, up to five stereo outputs. Latency differences between paths are compensated.
+- **Free routing:** effects in any order in front of the amp, in its loop and behind the speaker, two or more amps in parallel, each path with level, pan and phase invert, up to five stereo outputs. Latency differences between paths are compensated.
 - **Effects:** Noise Gate, Overdrive, Heavy Distortion, [Swedish Chainsaw](docs/CHAINSAW.md), Chorus, Flanger
 - **Amps:** American Clean/Edge, Modern High-Gain. Each consists of a preamp and a power amp with an **effects loop** between them, and the halves of different amps can be combined.
 - **Cabinet & Microphone:** 1x10, 1x12, 2x12 and 4x12 or your own WAV impulse responses, exchanged while playing. Dynamic, condenser and ribbon microphones with position and distance.
@@ -40,6 +40,18 @@
 | Set the volume of the whole rig | Click *Master Out*. It turns red when the signal was louder than 0 dB, until you click the meter. |
 | Replace, rename, remove, send to an auxiliary output | Buttons next to the name of the module, or right-click the block |
 | Enter a number, reset a knob | Click the number, double-click the knob |
+
+**What can go where:** the signal changes on its way through the rig, so not every order makes sense. The editor only offers places that suit a module.
+
+| Module | Place |
+|---|---|
+| Effects | Anywhere but between a power amp and its cabinet |
+| Preamp | Before power amp and cabinet, one in each path |
+| Power amp | Behind the preamp and before the cabinet, one in each path. It also works without a preamp, for example behind a distortion pedal. |
+| Cabinet | Behind a power amp, one in each path. No parallel path may bring it a signal that has not passed a power amp. |
+| Path strip | Anywhere |
+
+A module cannot be removed while another one needs it, for example a power amp in front of a cabinet. Remove the cabinet first, or use *Replace*. Older projects and presets with another order sound as before. The editor marks the blocks concerned with *Wrong Place*.
 
 Chorus and Flanger are in the loop of the first amp by default. Effects can also be placed after the cabinet, like in a studio after the recording. The editor marks them with *Behind Speaker*.
 
