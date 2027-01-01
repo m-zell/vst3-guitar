@@ -9,7 +9,10 @@ namespace gtr
 namespace
 {
 
-constexpr float kHysteresis = 0.5f; // closes 6 dB below the threshold, so that a fading note does not flutter
+constexpr float kHysteresis = 0.5f;      // closes 6 dB below the threshold, so that a fading note does not flutter
+constexpr float kDamped = 0.063f;        // 24 dB below the recent playing, the strings have been damped
+constexpr float kPlayedAgain = 1.6f;     // 4 dB above that, a new note has begun
+constexpr double kRecentDecibels = 40.0; // per second. Ringing notes fade by 5 to 20
 constexpr double kMeterSeconds = 0.3;
 
 } // namespace
@@ -22,10 +25,10 @@ const ModuleInfo& NoiseGate::moduleInfo()
 
 // The shortest hold still bridges the zero crossings of the lowest notes
 NoiseGate::NoiseGate(const ModuleContext&)
-    : ModuleBase(moduleInfo()), threshold(add(ParameterInfo::continuous("threshold", "Threshold", -90, -20, -55, "dB"))),
+    : ModuleBase(moduleInfo()), threshold(add(ParameterInfo::continuous("threshold", "Threshold", -90, -20, -50, "dB"))),
       attack(add(ParameterInfo::continuous("attack", "Attack", 0.1f, 100, 1, "ms", ParameterScale::Logarithmic))),
-      hold(add(ParameterInfo::continuous("hold", "Hold", 15, 500, 40, "ms", ParameterScale::Logarithmic))),
-      release(add(ParameterInfo::continuous("release", "Release", 5, 1000, 80, "ms", ParameterScale::Logarithmic))),
+      hold(add(ParameterInfo::continuous("hold", "Hold", 15, 500, 20, "ms", ParameterScale::Logarithmic))),
+      release(add(ParameterInfo::continuous("release", "Release", 5, 1000, 30, "ms", ParameterScale::Logarithmic))),
       reduction(add(ParameterInfo::continuous("reduction", "Reduction", 6, 100, 100, "dB")))
 {
 }
@@ -34,13 +37,17 @@ void NoiseGate::prepare(double newSampleRate, int maxBlockSize)
 {
     sampleRate = newSampleRate;
     gains.assign(size_t(maxBlockSize), 0.0f);
-    rumble.setCutoff(sampleRate, 40.0);
+    rumble.set(BiquadCoefficients::highPass(sampleRate, 120));
+    hiss.setCutoff(sampleRate, 4000);
+    recentFactor = float(std::pow(10.0, -kRecentDecibels / 20 / sampleRate));
     reset();
 }
 
 void NoiseGate::reset() noexcept
 {
     rumble.reset();
+    hiss.reset();
+    recent = 0.0f;
     isOpen = false;
     samplesToHold = 0;
     gain = 0.0f;
@@ -62,10 +69,13 @@ void NoiseGate::listen(const AudioBuffer& guitar) noexcept
     float loudest = 0.0f;
     for (int i = 0; i < guitar.numFrames(); ++i)
     {
-        const auto level =
-            std::max(std::abs(rumble.highPass(0, guitar.channel(0)[i])), std::abs(rumble.highPass(1, guitar.channel(1)[i])));
+        float level = 0.0f;
+        for (int channel = 0; channel < kNumChannels; ++channel)
+            level = std::max(level, std::abs(hiss.lowPass(channel, rumble.process(channel, guitar.channel(channel)[i]))));
+        recent = std::max(level, recent * recentFactor);
+        const auto damped = recent * kDamped;
         loudest = std::max(loudest, level);
-        if (level >= (isOpen ? closeAt : openAt))
+        if (level >= (isOpen ? std::max(closeAt, damped) : std::max(openAt, damped * kPlayedAgain)))
         {
             isOpen = true;
             samplesToHold = holdLength;

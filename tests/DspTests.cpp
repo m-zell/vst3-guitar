@@ -410,9 +410,30 @@ TEST_CASE("the noise gate opens at its threshold, holds, closes 6 dB lower and l
 
     // The lowest notes cross zero slowly, but that is no reason to close, even with the shortest hold
     gate->parameters().find("hold")->setValue(15);
-    const auto low = sine(41.2, 0.05, 48000, 48000);
+    const auto low = sine(41.2, 0.3, 48000, 48000);
     const auto output = run(*gate, low);
     CHECK(Signal(output.begin() + 4800, output.end()) == Signal(low.begin() + 4800, low.end()));
+}
+
+TEST_CASE("the noise gate closes as soon as the strings are damped, although other noise goes on")
+{
+    IRLoader loader;
+    const auto gate = builtinRegistry().create("effect.noise_gate", {loader});
+    gate->prepare(48000, 64);
+
+    // A note that is damped after half a second. The hum behind it is above the level at which a fading note closes
+    auto input = sine(300, 0.0025, 48000, 96000);
+    const auto note = pluck(110, 48000, 24000);
+    for (size_t i = 0; i < note.size(); ++i)
+        input[i] += note[i];
+    const auto output = run(*gate, input);
+    CHECK(Signal(output.begin() + 4800, output.begin() + 24000) == Signal(input.begin() + 4800, input.begin() + 24000));
+    CHECK(toDb(peak(Signal(output.begin() + 24000 + 3360, output.end()))) < -90); // 70 ms later and for the whole pause
+
+    // A note that is left alone rings until it reaches the threshold
+    gate->reset();
+    const auto ringing = pluck(110, 48000, 72000);
+    CHECK(Signal(run(*gate, ringing)).back() == ringing.back());
 }
 
 TEST_CASE("the noise gate opens within its attack time and can be adjusted while playing")
