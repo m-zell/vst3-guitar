@@ -66,9 +66,9 @@ void ModulePanel::Draw(IGraphics& graphics)
 // ================= TextButton =================
 
 TextButton::TextButton(const IRECT& bounds, std::string buttonLabel, std::function<void()> buttonAction, bool isLit,
-                       bool isEnabled, std::string buttonCaption)
+                       bool isEnabled, std::string buttonCaption, bool hasLamp)
     : IControl(bounds), label(std::move(buttonLabel)), caption(std::move(buttonCaption)), action(std::move(buttonAction)),
-      lit(isLit), enabled(isEnabled)
+      lit(isLit), enabled(isEnabled), withLamp(hasLamp)
 {
     mIgnoreMouse = !enabled;
 }
@@ -86,16 +86,19 @@ void TextButton::Draw(IGraphics& graphics)
         drawing::fillGradient(graphics, area, 5, mMouseIsOver ? theme::outline : theme::raisedTop,
                               mMouseIsOver ? theme::raisedHover : theme::raisedBottom);
     graphics.DrawRoundRect(lit ? theme::accent : theme::edgeDark, area, 5);
-    if (!caption.empty())
+    if (withLamp)
     {
         drawing::lamp(graphics, area.L + 15, area.MH(), 3.5f, theme::accentLight, lit);
         const auto inside = area.GetPadded(-28, 0, -12, 0);
         const auto labelFont = theme::strongFont(16, theme::text, EAlign::Near);
         IRECT measured;
         const auto labelWidth = graphics.MeasureText(labelFont, label.c_str(), measured);
-        graphics.DrawText(labelFont, label.c_str(), inside);
+        graphics.DrawText(labelFont, fitText(graphics, labelFont, label, inside.W()).c_str(), inside);
+        const auto captionRoom = inside.W() - labelWidth - 10;
+        if (caption.empty() || captionRoom < 30)
+            return;
         const auto captionFont = theme::font(13, lit ? theme::text : theme::dimmed, EAlign::Far);
-        graphics.DrawText(captionFont, fitText(graphics, captionFont, caption, inside.W() - labelWidth - 10).c_str(), inside);
+        graphics.DrawText(captionFont, fitText(graphics, captionFont, caption, captionRoom).c_str(), inside);
         return;
     }
     const auto font = theme::font(14, enabled ? theme::text : theme::faint);

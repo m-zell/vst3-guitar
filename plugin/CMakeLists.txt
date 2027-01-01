@@ -20,6 +20,9 @@ iplug_add_plugin(ZATAmpSim
         EditorHost.h
         Plugin.cpp
         Plugin.h
+        PresetControls.cpp
+        PresetControls.h
+        Presets.cpp
         RoutingLayout.cpp
         RoutingLayout.h
         RoutingView.cpp

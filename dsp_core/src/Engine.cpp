@@ -239,7 +239,7 @@ AudioGraph Engine::graph() const
 
 Preset Engine::savePreset(std::string name) const
 {
-    return {std::move(name), tuner.saveState(), graph(), hostMap.save(), {}, output.saveState()};
+    return {std::move(name), tuner.saveState(), graph(), hostMap.save(), {}, false, output.saveState()};
 }
 
 Parameter* Engine::findParameter(std::string_view address) const noexcept

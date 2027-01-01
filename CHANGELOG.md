@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Presets in the plugin: a list with the built-in sounds and your own presets, with search, renaming, deleting and import. The name of the current sound is always visible and marked when it was edited, and **<** and **>** go through the list. *Save* and *Save As* replace the file dialog
+- The row for quick switching shows favorites, up to eight built-in sounds or own presets. It starts with the four built-in ones
+- Choosing a preset keeps tuner and master level and can be undone. *Load Preset* used to replace them
 - New look of the editor: a drawn ZAT logo in place of the plain title, controls and blocks with depth, lamps that glow, larger knobs with scale marks. Modules that are on but in a muted path now have a dim lamp. The window is 16 points higher
 - Level control for the master output, from silence to +12 dB, with a level meter and a clip warning. It changes neither the balance of the amps nor their distortion, does not affect the auxiliary outputs and can be automated as "Master Output Level". Projects and presets from before this change play at 0 dB as they did. It uses the last host parameter, so the others keep their places
 - Oversampling has the new setting Auto, which is the default. It picks the factor from the sample rate of the project: at 96 kHz the distorting modules sound as clean as at 48 kHz and need half the factor. Overdrive now uses 4x at 48 kHz instead of 2x. Presets and projects with 1x, 2x or 4x keep their setting. Host automation of this parameter needs to be drawn again, because it now has four steps

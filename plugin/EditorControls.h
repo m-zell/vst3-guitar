@@ -41,9 +41,10 @@ private:
 class TextButton final : public iplug::igraphics::IControl
 {
 public:
-    /** With a caption the label moves to the left and the caption stands on the right in a quieter colour. */
+    /** A lamp shows whether the button is lit. The label then moves to the left and the caption stands on the right in a
+        quieter colour. */
     TextButton(const iplug::igraphics::IRECT& bounds, std::string label, std::function<void()> action, bool lit = false,
-               bool enabled = true, std::string caption = {});
+               bool enabled = true, std::string caption = {}, bool hasLamp = false);
 
     void Draw(iplug::igraphics::IGraphics& graphics) override;
     void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
@@ -52,7 +53,7 @@ public:
 private:
     const std::string label, caption;
     const std::function<void()> action;
-    const bool lit, enabled;
+    const bool lit, enabled, withLamp;
     bool pressed = false;
 };
 

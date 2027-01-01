@@ -3,4 +3,5 @@ ZAT AMP SIM (Zell Audio Tech Amp Simulation) for Windows 10 or 11, 64 bit
 1. Copy the whole folder ZATAmpSim.vst3 to:  C:\Program Files\Common Files\VST3
 2. The plugin is not signed. If Windows shows a warning, choose "More info" and "Run anyway".
 3. Let your host scan for new plugins and put ZAT Amp Sim on an audio track with a dry guitar.
-4. The folder "presets" contains rigs for the button "Load Preset".
+4. The folder "presets" contains more sounds. Click the name
+   of the preset at the top of the window, then "Import File...".
