@@ -91,7 +91,8 @@ private:
 
 /**
     Runs the current execution plan and changes to a new one without allocating, locking or clicking: the output fades
-    out for a few milliseconds, the plans are swapped and the output fades in again.
+    out for a few milliseconds, the plans are swapped and the output fades in again
+    as soon as the delays of the new plan are filled.
 */
 class GraphProcessor
 {
@@ -118,6 +119,7 @@ private:
     RealtimeSlot<ExecutionPlan> slot;
     ExecutionPlan* plan = nullptr;
     LinearRamp fade;
+    int settling = 0; ///< Frames until the delays of a new plan are filled. It stays silent for so long.
 };
 
 } // namespace gtr

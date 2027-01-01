@@ -3,6 +3,7 @@
 #include "gtr/core/ScopedNoDenormals.h"
 
 #include <algorithm>
+#include <cmath>
 #include <exception>
 
 namespace gtr
@@ -35,6 +36,18 @@ void Engine::prepare(double newSampleRate)
 
 // ================= Audio thread =================
 
+namespace
+{
+
+/** One broken value from another plugin would stay in the filters forever and silence the rig until the next reset. */
+float repaired(float sample) noexcept
+{
+    constexpr float highest = 100.0f; // 40 dB above full scale, no guitar gets there
+    return std::isfinite(sample) ? std::clamp(sample, -highest, highest) : 0.0f;
+}
+
+} // namespace
+
 template <typename Sample>
 void Engine::process(const Sample* const* inputs, int numInputs, Sample* const* outputs, int numOutputs, int numFrames) noexcept
 {
@@ -50,7 +63,7 @@ void Engine::process(const Sample* const* inputs, int numInputs, Sample* const* 
         {
             const auto* source = numInputs > 0 ? inputs[std::min(channel, numInputs - 1)] : nullptr;
             for (int i = 0; i < frames; ++i)
-                input.channel(channel)[i] = source != nullptr ? float(source[start + i]) : 0.0f;
+                input.channel(channel)[i] = source != nullptr ? repaired(float(source[start + i])) : 0.0f;
         }
 
         tuner.process(input);

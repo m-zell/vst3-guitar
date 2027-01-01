@@ -175,6 +175,7 @@ GraphProcessor::~GraphProcessor()
 void GraphProcessor::prepare(double sampleRate)
 {
     takeOver();
+    settling = 0;
     fade.prepare(sampleRate, 0.004);
     fade.setTarget(1);
 }
@@ -191,10 +192,15 @@ void GraphProcessor::process(const AudioBuffer& input, const std::array<AudioBuf
     {
         if (plan != nullptr)
             fade.setTarget(0);
-        if (plan == nullptr || (!fade.isMoving() && fade.value() == 0.0f))
+        if (plan == nullptr)
             takeOver();
+        else if (!fade.isMoving() && fade.value() == 0.0f)
+        {
+            takeOver();
+            settling = plan->latencySamples(); // until its delays are filled, some paths are missing
+        }
     }
-    if (!slot.hasPending())
+    if (!slot.hasPending() && settling <= 0)
         fade.setTarget(1);
 
     if (plan == nullptr)
@@ -204,6 +210,7 @@ void GraphProcessor::process(const AudioBuffer& input, const std::array<AudioBuf
         return;
     }
     plan->process(input, outputs);
+    settling = std::max(0, settling - input.numFrames());
     if (!fade.isMoving() && fade.value() == 1.0f)
         return;
     for (int i = 0; i < input.numFrames(); ++i)

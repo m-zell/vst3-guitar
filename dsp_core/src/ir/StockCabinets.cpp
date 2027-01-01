@@ -2,6 +2,7 @@
 
 #include "gtr/dsp/Filters.h"
 #include "gtr/dsp/Math.h"
+#include "gtr/ir/IRLoader.h"
 
 #include <array>
 #include <cstdint>
@@ -101,7 +102,7 @@ std::vector<float> synthesizeCabinet(Enclosure enclosure, double sampleRate)
         energy += double(response[i]) * response[i];
     }
     for (auto& sample : response)
-        sample = float(sample / std::sqrt(energy));
+        sample = float(sample * unitEnergyGain(energy, sampleRate));
     return response;
 }
 

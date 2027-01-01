@@ -42,6 +42,11 @@ std::vector<float> resample(const std::vector<float>& input, double sourceRate, 
 
 } // namespace
 
+double unitEnergyGain(double sumOfSquares, double sampleRate) noexcept
+{
+    return std::sqrt(48000.0 / (sumOfSquares * sampleRate));
+}
+
 std::string IrMailbox::error() const
 {
     const std::lock_guard lock(mutex);
@@ -138,7 +143,7 @@ std::vector<float> IRLoader::condition(const std::vector<float>& samples, double
         energy += double(sample) * sample;
     if (energy < 1e-12)
         return {};
-    const auto gain = float(1.0 / std::sqrt(energy));
+    const auto gain = float(unitEnergyGain(energy, targetRate));
     for (auto& sample : result)
         sample *= gain;
     return result;

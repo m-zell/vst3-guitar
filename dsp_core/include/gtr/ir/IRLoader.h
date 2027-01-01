@@ -17,6 +17,13 @@
 namespace gtr
 {
 
+/**
+    The gain that gives every impulse response the same energy, so that changing cabinets changes the tone more than the
+    loudness. A higher sample rate spreads the same response over more and smaller samples. Their squares add up to
+    less, so the rate belongs into the calculation. Otherwise a project at 96 kHz would be 3 dB louder.
+*/
+[[nodiscard]] double unitEnergyGain(double sumOfSquares, double sampleRate) noexcept;
+
 /** The mailbox between the loader and one cabinet. Shared ownership lets the cabinet disappear while loading. */
 class IrMailbox
 {

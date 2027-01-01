@@ -168,7 +168,8 @@ TEST_CASE("switching while playing neither clicks nor leaves a gap")
 
             const auto before = levels(output, 7200, change), after = levels(output, change + 9600, input.size());
             const auto during = levels(output, change, change + 7200);
-            CHECK(toDb(during.quietest / std::min(before.quietest, after.quietest)) > -1);
+            // Another routing needs the short fade of a new graph, the templates among themselves do not
+            CHECK(toDb(during.quietest / std::min(before.quietest, after.quietest)) > (from == 0 ? -8 : -1));
             CHECK(toDb(during.loudest / std::max(before.loudest, after.loudest)) < 1);
 
             const auto high = treble(output);

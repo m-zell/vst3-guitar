@@ -151,6 +151,24 @@ TEST_CASE("the loader converts the sample rate and evens out the loudness")
     CHECK(IRLoader::condition(Signal(100, 0.0f), 48000, 48000).empty());
 }
 
+TEST_CASE("cabinets are equally loud at every sample rate")
+{
+    for (int i = 0; i < kNumEnclosures; ++i)
+    {
+        const auto reference = synthesizeCabinet(Enclosure(i), 48000);
+        for (const auto rate : {44100.0, 88200.0, 96000.0, 192000.0})
+            for (const auto frequency : {100.0, 400.0, 1000.0, 2500.0})
+            {
+                CAPTURE(i);
+                CAPTURE(rate);
+                CAPTURE(frequency);
+                const auto expected = responseAt(reference, frequency, 48000);
+                CHECK(std::abs(responseAt(synthesizeCabinet(Enclosure(i), rate), frequency, rate) - expected) < 0.7);
+                CHECK(std::abs(responseAt(IRLoader::condition(reference, 48000, rate), frequency, rate) - expected) < 0.2);
+            }
+    }
+}
+
 TEST_CASE("the loader works in the background and reports errors")
 {
     TemporaryFile file("ir.wav");

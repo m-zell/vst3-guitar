@@ -2,6 +2,7 @@
 #include "TestHelpers.h"
 #include "doctest.h"
 #include "gtr/Engine.h"
+#include "gtr/dsp/Filters.h"
 #include "gtr/ir/StockCabinets.h"
 #include "gtr/ir/WavFile.h"
 
@@ -191,10 +192,10 @@ TEST_CASE("an impulse response from a file replaces the stock cabinet and surviv
     graph.connectChain({"input", "cab", "output.main"});
     REQUIRE(engine.setGraph(graph));
 
-    const auto input = noise(0.5f, 4800);
     for (const auto rate : {48000.0, 96000.0, 48000.0})
     {
         engine.prepare(rate);
+        const auto input = sine(1000, 0.5, rate, 4800); // noise would reach above the range of the file at 96 kHz
         CHECK(engine.module("cab")->status().empty());
         const auto output = play(engine, input);
         CHECK(rms(output, 480) == doctest::Approx(rms(input, 480)).epsilon(0.05));
@@ -207,7 +208,7 @@ TEST_CASE("an impulse response from a file replaces the stock cabinet and surviv
     Engine other(registry);
     REQUIRE(other.setGraph(graph));
     other.prepare(48000);
-    CHECK(rms(play(other, input)) > 0.01);
+    CHECK(rms(play(other, sine(1000, 0.5, 48000, 4800))) > 0.01);
     CHECK(other.module("cab")->status().find("exist.wav") != std::string::npos);
     CHECK(other.graph().nodes()[0].state.properties.at("ir_file") == "/does/not/exist.wav");
 }
@@ -285,6 +286,53 @@ TEST_CASE("changing the graph while playing neither clicks nor interrupts module
         largestStep = std::max(largestStep, std::abs(output[i] - output[i - 1]));
     CHECK(largestStep < 0.02f); // the sine itself moves by 0.0065, the 4 ms fade adds up to 0.0026
     CHECK(peak(output, 7200) == doctest::Approx(0.25f).epsilon(0.01));
+}
+
+TEST_CASE("a new module with latency does not click")
+{
+    const auto highPassed = [](Signal signal)
+    {
+        Biquad filters[3];
+        for (auto& filter : filters)
+        {
+            filter.set(BiquadCoefficients::highPass(48000, 7000));
+            for (auto& sample : signal)
+                sample = filter.process(0, sample);
+        }
+        return signal;
+    };
+    Engine engine(builtinRegistry());
+    AudioGraph graph;
+    graph.addNode("a", "utility.path");
+    graph.connectChain({"input", "a", "output.main"});
+    REQUIRE(engine.setGraph(graph));
+    engine.prepare(48000);
+
+    const auto input = sine(220, 0.3, 48000, 24000);
+    auto output = play(engine, {input.begin(), input.begin() + 12000});
+    graph.addNode("b", "power.american_clean");
+    REQUIRE(graph.insertBetween("a", "output.main", "b"));
+    REQUIRE(engine.setGraph(graph));
+    const auto rest = play(engine, {input.begin() + 12000, input.end()});
+    output.insert(output.end(), rest.begin(), rest.end());
+    CHECK(toDb(peak(highPassed(output), 2400) / 0.3) < -50);
+}
+
+TEST_CASE("a broken input sample is not heard for longer than the sound of a click")
+{
+    for (const auto broken : {std::nanf(""), INFINITY, -INFINITY, 1e30f})
+    {
+        CAPTURE(broken);
+        Engine engine(builtinRegistry());
+        engine.prepare(48000);
+        auto input = pluck(110, 48000, 48000);
+        const auto expected = play(engine, input);
+        engine.reset();
+        input[4800] = broken;
+        const auto output = play(engine, input);
+        CHECK(std::all_of(output.begin(), output.end(), [](float sample) { return std::isfinite(sample); }));
+        CHECK(rms(output, 36000) == doctest::Approx(rms(expected, 36000)).epsilon(0.05));
+    }
 }
 
 TEST_CASE("host values arrive while playing and while stopped")
