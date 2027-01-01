@@ -684,12 +684,6 @@ void RoutingView::addItem(IPopupMenu& target, const std::string& text, Action ac
 void RoutingView::addModuleItems(IPopupMenu& target, const ModuleEdit& edit, const gtr::ModuleInfo* old)
 {
     using enum gtr::ModuleCategory;
-    struct Choice
-    {
-        std::string name;
-        gtr::ModuleInfo type;
-        bool isCompleteAmp, isAllowed;
-    };
     const auto isAllowed = [&](const gtr::ModuleInfo& type, bool isCompleteAmp)
     {
         auto changed = graph;
@@ -708,7 +702,16 @@ void RoutingView::addModuleItems(IPopupMenu& target, const ModuleEdit& edit, con
     const auto all = host.modules().modules();
     for (const auto category : {Effect, Amplifier, Preamp, PowerAmp, Cabinet, Utility})
     {
-        std::vector<Choice> choices;
+        auto isFirst = true;
+        const auto add = [&](const std::string& name, const gtr::ModuleInfo& type, bool isCompleteAmp)
+        {
+            if (!isAllowed(type, isCompleteAmp))
+                return;
+            if (std::exchange(isFirst, false))
+                target.AddItem(theme::categoryName(category), -1, IPopupMenu::Item::kTitle);
+            addItem(target, name, [this, edit, type, isCompleteAmp]
+                    { host.changeRouting([&](AudioGraph& changed) { return edit(changed, type, isCompleteAmp); }); });
+        };
         for (const auto& type : all)
         {
             if (old != nullptr && old->typeId == type.typeId)
@@ -716,19 +719,11 @@ void RoutingView::addModuleItems(IPopupMenu& target, const ModuleEdit& edit, con
             if (replacesPowerAmp ? category != PowerAmp : type.category == PowerAmp && !repairs(type))
                 continue;
             if (type.category == category)
-                choices.push_back({type.name, type, false, isAllowed(type, false)});
+                add(type.name, type, false);
             // Preamp and power amp in one step
             if (category == Amplifier && !type.powerAmp.empty())
-                choices.push_back({type.ampName, type, true, isAllowed(type, true)});
+                add(type.ampName, type, true);
         }
-        if (choices.empty())
-            continue;
-        target.AddItem(theme::categoryName(category), -1, IPopupMenu::Item::kTitle);
-        for (const auto& choice : choices)
-            addItem(
-                target, choice.name, [this, edit, type = choice.type, isCompleteAmp = choice.isCompleteAmp]
-                { host.changeRouting([&](AudioGraph& changed) { return edit(changed, type, isCompleteAmp); }); },
-                choice.isAllowed);
     }
 }
 
@@ -758,7 +753,15 @@ void RoutingView::addSubmenu(const std::string& text, const ModuleEdit& edit, co
 {
     auto* submenu = new IPopupMenu(); // the menu deletes it
     addModuleItems(*submenu, edit, old);
-    menu.AddItem(text.c_str(), submenu);
+    menu.AddItem(text.c_str(), submenu)->SetEnabled(submenu->NItems() > 0);
+}
+
+bool RoutingView::canReplace(const std::string& nodeId)
+{
+    IPopupMenu choices;
+    actions.clear();
+    addModuleItems(choices, replacing(nodeId), typeOf(nodeId));
+    return choices.NItems() > 0;
 }
 
 RoutingView::Split RoutingView::splittingBefore(const std::string& id)

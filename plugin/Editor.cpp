@@ -180,7 +180,9 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
         const auto splitArea = header.GetFromRight(124);
         addButton(124, "Add Parallel Path", [this, id, splitArea] { routingView->openSplitMenu(id, splitArea); });
         const auto replaceArea = header.GetFromRight(80);
-        addButton(80, "Replace...", [this, id, replaceArea] { routingView->openReplaceMenu(id, replaceArea); });
+        addButton(
+            80, "Replace...", [this, id, replaceArea] { routingView->openReplaceMenu(id, replaceArea); },
+            routingView->canReplace(id));
     }
 #ifndef AU_API // which has no auxiliary outputs
     if (!isOutput)
