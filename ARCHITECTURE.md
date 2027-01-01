@@ -67,7 +67,7 @@ An amp is two modules, a preamp and a power amp. The **effects loop is the conne
 
 Before every block the player calls `IAudioModule::listen()` of each module with the input of the graph. The noise gate uses it: wherever it sits, the clean guitar opens and closes it. Behind a high-gain preamp the noise is almost as loud as the notes, so a gate that listened to its own signal could not tell them apart. The guitar is not delayed for this, so a gate behind other modules opens slightly before the note arrives.
 
-Every signal is stereo and in 32-bit float. A mono input feeds both sides.
+Every signal is stereo and in 32-bit float. A mono input feeds both sides. The engine replaces NaN and infinity at its input by silence, because filters would keep them forever.
 
 ### Editing the graph
 
@@ -89,7 +89,7 @@ The audio thread **never allocates, locks, waits or touches files**. `tests/Real
 |---|---|
 | Parameter values | One atomic float each. Modules read it at the start of a block and smooth it. |
 | New settings for the same graph | Only the parameter values above change. |
-| A new graph | `Engine` builds a complete plan and publishes a pointer in a `RealtimeSlot`. The audio thread fades out for 4 ms, switches and fades in. |
+| A new graph | `Engine` builds a complete plan and publishes a pointer in a `RealtimeSlot`. The audio thread fades out for 4 ms, switches, waits in silence for the latency of the new plan (usually 2 ms) until its delays are filled, and fades in. |
 | An impulse response | The same slot in the cabinet. Old and new convolver are crossfaded for 20 ms. |
 | Replaced objects | Come back through a queue. `housekeeping()` deletes them on the main thread. |
 
@@ -147,7 +147,7 @@ A project remembers which template was chosen last (`template` in the JSON), but
 
 The tone stack is compared with a nodal analysis of its circuit in the tests. The stock cabinets are synthetic. They follow the typical resonances and roll-off of each size and contain no recorded data.
 
-Impulse responses are cut to 0.2 seconds, resampled to the project and normalised to equal energy. Only the left channel of a stereo file is used.
+Impulse responses are cut to 0.2 seconds, resampled to the project and normalised to equal energy, independent of the sample rate. Only the left channel of a stereo file is used.
 
 ## Registration
 

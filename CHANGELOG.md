@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Cabinets are equally loud at every sample rate. Projects at 88.2 and 96 kHz were about 3 dB too loud and those at 176.4 and 192 kHz about 6 dB. They now play at the level of a project at 48 kHz
+- Heavy Distortion no longer thumps when it is switched on or when playback starts
+- Tone controls, equalisers, presence and the microphone settings move without small clicks, also with automation and when templates change
+- Inserting a module with latency while playing no longer clicks
+- A single invalid sample from another plugin no longer silences the rig until the next reset
 - Level control for the master output, from silence to +12 dB, with a level meter and a clip warning. It changes neither the balance of the amps nor their distortion, does not affect the auxiliary outputs and can be automated as "Master Output Level". Projects and presets from before this change play at 0 dB as they did. It uses the last host parameter, so the others keep their places
 - Oversampling has the new setting Auto, which is the default. It picks the factor from the sample rate of the project: at 96 kHz the distorting modules sound as clean as at 48 kHz and need half the factor. Overdrive now uses 4x at 48 kHz instead of 2x. Presets and projects with 1x, 2x or 4x keep their setting. Host automation of this parameter needs to be drawn again, because it now has four steps
 - Four built-in templates in a row at the top of the editor, from clean to lead: Morning Glass, Velvet Ember, Black Anvil and Comet Trail. They switch without a gap while playing, and *Undo* brings back the previous rig with all its settings
