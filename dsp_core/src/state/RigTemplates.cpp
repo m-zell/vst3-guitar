@@ -41,8 +41,9 @@ std::vector<RigTemplate> makeTemplates()
     change(ember.graph, "path_a", false, {{"level", -11.5}});
 
     auto& anvil = result.emplace_back(RigTemplate{"black_anvil", "Black Anvil", "tight and heavy", "preamp_b", base});
-    change(anvil.graph, "preamp_b", false, {{"gain", 6.5}, {"bass", 4.5}, {"middle", 4.5}, {"treble", 6}});
-    playAmplifierB(anvil.graph, -3);
+    change(anvil.graph, "preamp_b", false,
+           {{"gain", 6.5}, {"bass", 3.5}, {"middle", 7}, {"treble", 6}, {"eq_80", -3}, {"eq_750", 4}});
+    playAmplifierB(anvil.graph, -4);
 
     auto& comet = result.emplace_back(RigTemplate{"comet_trail", "Comet Trail", "singing lead, louder", "preamp_b", base});
     change(comet.graph, "overdrive", false, {{"drive", 1.5}, {"tone", 5.5}, {"level", 3}});

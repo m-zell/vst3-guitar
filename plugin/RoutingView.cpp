@@ -63,7 +63,7 @@ bool RoutingView::isPath(const std::string& id) const
 std::string RoutingView::titleOf(const std::string& id) const
 {
     if (id == AudioGraph::kInput)
-        return "Tuner";
+        return "Input / Tuner";
     if (id == AudioGraph::kMainOutput)
         return "Master Out";
     const auto* node = graph.find(id);

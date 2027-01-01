@@ -274,7 +274,7 @@ void TunerDisplay::Draw(IGraphics& graphics)
 
 // ================= LevelMeter =================
 
-void OutputLevels::update(const std::array<float, 2>& peaks, double secondsSinceLastCall)
+void MeterLevels::update(const std::array<float, 2>& peaks, double secondsSinceLastCall)
 {
     constexpr double fallPerSecond = 24;
     for (size_t channel = 0; channel < peaks.size(); ++channel)
@@ -287,13 +287,13 @@ void OutputLevels::update(const std::array<float, 2>& peaks, double secondsSince
     }
 }
 
-LevelMeter::LevelMeter(const IRECT& bounds, const OutputLevels& current, std::function<void()> reset)
+LevelMeter::LevelMeter(const IRECT& bounds, const MeterLevels& current, std::function<void()> reset)
     : IControl(bounds), levels(current), onReset(std::move(reset))
 {
     SetTooltip("Click to reset the highest level and the clip warning");
 }
 
-void LevelMeter::show(const OutputLevels& newLevels)
+void LevelMeter::show(const MeterLevels& newLevels)
 {
     if (levels == newLevels)
         return;
@@ -314,7 +314,7 @@ void LevelMeter::Draw(IGraphics& graphics)
 
     const auto header = inside.GetFromTop(22);
     char text[40] = "Highest level  -";
-    if (levels.highest > OutputLevels::kFloor)
+    if (levels.highest > MeterLevels::kFloor)
         std::snprintf(text, sizeof text, "Highest level  %.1f dB", double(levels.highest) + 0.0);
     graphics.DrawText(theme::font(14, theme::dimmed, EAlign::Near), text, header);
     const auto lamp = header.GetFromRight(54);
@@ -325,7 +325,7 @@ void LevelMeter::Draw(IGraphics& graphics)
     const auto x = [&](float decibels)
     {
         return bars.L +
-               bars.W() * (std::clamp(decibels, OutputLevels::kFloor, top) - OutputLevels::kFloor) / (top - OutputLevels::kFloor);
+               bars.W() * (std::clamp(decibels, MeterLevels::kFloor, top) - MeterLevels::kFloor) / (top - MeterLevels::kFloor);
     };
     for (int channel = 0; channel < 2; ++channel)
     {
@@ -339,7 +339,7 @@ void LevelMeter::Draw(IGraphics& graphics)
             if (level > from)
                 graphics.FillRect(color, IRECT(x(from), y, x(std::min(level, to)), y + barHeight));
         };
-        part(theme::good, OutputLevels::kFloor, warning);
+        part(theme::good, MeterLevels::kFloor, warning);
         part(theme::accent, warning, 0);
         part(theme::clip, 0, top);
     }

@@ -140,13 +140,14 @@ void ExecutionPlan::gather(std::vector<Source>& sources, const AudioBuffer& inpu
     }
 }
 
-void ExecutionPlan::process(const AudioBuffer& input, const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept
+void ExecutionPlan::process(const AudioBuffer& input, const AudioBuffer& guitar,
+                            const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept
 {
     for (auto& step : steps)
     {
         auto buffer = step.storage.view(input.numFrames());
         gather(step.sources, input, buffer);
-        step.node->process(buffer, input);
+        step.node->process(buffer, guitar);
     }
     for (size_t bus = 0; bus < outputs.size(); ++bus)
         gather(outputSources[bus], input, outputs[bus]);
@@ -186,7 +187,8 @@ void GraphProcessor::takeOver() noexcept
         slot.retire(std::exchange(plan, fresh));
 }
 
-void GraphProcessor::process(const AudioBuffer& input, const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept
+void GraphProcessor::process(const AudioBuffer& input, const AudioBuffer& guitar,
+                             const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept
 {
     if (slot.hasPending())
     {
@@ -209,7 +211,7 @@ void GraphProcessor::process(const AudioBuffer& input, const std::array<AudioBuf
             output.clear();
         return;
     }
-    plan->process(input, outputs);
+    plan->process(input, guitar, outputs);
     settling = std::max(0, settling - input.numFrames());
     if (!fade.isMoving() && fade.value() == 1.0f)
         return;

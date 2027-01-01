@@ -83,9 +83,10 @@ public:
     /** Announces the sample rate and the largest block that process() will ever receive. Also resets the module. */
     virtual void prepare(double sampleRate, int maxBlockSize) = 0;
 
-    /** The clean guitar at the input of the rig, for modules that react to the playing, such as a gate. Called on the
-        audio thread before every process(), also while the module is bypassed, with the same number of frames. The guitar
-        is not delayed to match the signal in process(), so it is early by the latency of the modules in front. */
+    /** The clean guitar as the audio interface delivers it, in front of the input level, for modules that react to the playing,
+       such as a gate. Called on the audio thread before every process(), also while the module is bypassed, with the same number
+       of frames. The guitar is not delayed to match the signal in process(), so it is early by the latency of the modules in
+       front. */
     virtual void listen(const AudioBuffer& /*guitar*/) noexcept {}
 
     /** Replaces the content of the buffer with the processed signal. The buffer may be shorter than announced. */

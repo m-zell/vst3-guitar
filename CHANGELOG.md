@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New level control for the input, from -24 to +24 dB, with a level meter. It is in the first block, together with the tuner. With a quiet guitar signal the clean templates were up to 14 dB quieter than the lead sound. Turned up until hard strumming reaches about -6 dB, the templates are close to equally loud. It can be automated as "Input Level", and projects from before this change play as they did. It uses the second to last host parameter
+- The template Black Anvil has more mids and less boom, so that it stands out better in a mix
 - Cabinets are equally loud at every sample rate. Projects at 88.2 and 96 kHz were about 3 dB too loud and those at 176.4 and 192 kHz about 6 dB. They now play at the level of a project at 48 kHz
 - Heavy Distortion no longer thumps when it is switched on or when playback starts
 - Tone controls, equalisers, presence and the microphone settings move without small clicks, also with automation and when templates change

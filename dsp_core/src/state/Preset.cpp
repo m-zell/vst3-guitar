@@ -53,6 +53,7 @@ std::string presetToJson(const Preset& preset)
     json["name"] = preset.name;
     if (!preset.rigTemplate.empty())
         json["template"] = preset.rigTemplate;
+    json["input"] = stateToJson(preset.input);
     json["tuner"] = stateToJson(preset.tuner);
     json["output"] = stateToJson(preset.output);
 
@@ -90,6 +91,8 @@ Status presetFromJson(const std::string& text, Preset& result)
         Preset preset;
         preset.name = json.value("name", std::string());
         preset.rigTemplate = json.value("template", std::string());
+        if (json.contains("input"))
+            preset.input = stateFromJson(json.at("input"));
         if (json.contains("tuner"))
             preset.tuner = stateFromJson(json.at("tuner"));
         if (json.contains("output"))

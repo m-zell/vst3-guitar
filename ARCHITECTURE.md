@@ -26,7 +26,7 @@ The choice can be reversed. `plugin/` is the only folder that knows iPlug2, and 
           │  gtr::Engine
  ─────────┼──────────────────────────────────────────────────────
  dsp_core/│            C++20 and nlohmann/json, nothing else
-          ├─ Tuner, MasterOutput
+          ├─ Tuner, InputLevel, MasterOutput
           ├─ AudioGraph ──► GraphProcessor ──► IAudioModule ...
           ├─ HostParameterMap, Preset
           └─ IRLoader
@@ -46,12 +46,12 @@ The modules in `dsp_core/src/modules` have no public headers. The rest of the co
 
 ```text
                                                           effects loop
-input ─► Tuner ─► Gate ─► Overdrive ─► Distortion ─┬─► Preamp A ─► Chorus ─► Flanger ─► Power A ─► Cabinet A ─► Path A ─┬─► output.main
+Tuner ─► Level ─► Gate ─► Overdrive ─► Distortion ─┬─► Preamp A ─► Chorus ─► Flanger ─► Power A ─► Cabinet A ─► Path A ─┬─► output.main
                   (default rig)                    ├─► Preamp B ─► Gate B ────────────► Power B ─► Cabinet B ─► Path B ─┤
                                                    └─► Direct path (muted) ─────────────────────────────────────────────┘
 ```
 
-The tuner is part of the engine and not of the graph, so nothing can be placed in front of it. Everything after it is an `AudioGraph`: nodes and connections without loops. Behind `output.main` the engine applies the **master level** and measures the peaks for the meter. Like the tuner this is not part of the graph: it cannot be removed, and templates and *Undo* leave it alone. The auxiliary outputs do not pass through it.
+The tuner and the **input level** are part of the engine and not of the graph, so nothing can be placed in front of them. The input level adapts the plugin to the guitar and the audio interface: everything in the graph, also a send of the dry guitar, gets the changed level. Templates, *Undo* and preset files loaded in the editor leave it alone, while projects save it. Everything after it is an `AudioGraph`: nodes and connections without loops. Behind `output.main` the engine applies the **master level** and measures the peaks for the meter. Like the tuner this is not part of the graph: it cannot be removed, and templates and *Undo* leave it alone. The auxiliary outputs do not pass through it.
 
 - **Splitting** is a node with several outgoing connections, **summing** a node or output with several incoming ones.
 - **Level, pan, phase invert and mute** of a path are a normal module, `utility.path`.
@@ -65,7 +65,7 @@ An amp is two modules, a preamp and a power amp. The **effects loop is the conne
 
 ### Modules that listen to the guitar
 
-Before every block the player calls `IAudioModule::listen()` of each module with the input of the graph. The noise gate uses it: wherever it sits, the clean guitar opens and closes it. Behind a high-gain preamp the noise is almost as loud as the notes, so a gate that listened to its own signal could not tell them apart. The guitar is not delayed for this, so a gate behind other modules opens slightly before the note arrives.
+Before every block the player calls `IAudioModule::listen()` of each module with the guitar in front of the input level. A gate therefore keeps its threshold when the input level changes. The noise gate uses it: wherever it sits, the clean guitar opens and closes it. Behind a high-gain preamp the noise is almost as loud as the notes, so a gate that listened to its own signal could not tell them apart. The guitar is not delayed for this, so a gate behind other modules opens slightly before the note arrives.
 
 Every signal is stereo and in 32-bit float. A mono input feeds both sides. The engine replaces NaN and infinity at its input by silence, because filters would keep them forever.
 
@@ -116,7 +116,7 @@ A module describes each parameter once: id, label, unit, range and scale. Host, 
 Hosts expect a list of parameters that never changes, while the graph can. `HostParameterMap` therefore offers 160 fixed slots:
 
 - The first 95 belong to the tuner and the **default rig**. They have real names and ranges and never move.
-- The last one is the master level. There it stays, however many parameters the default rig gets.
+- The last one is the master level and the one in front of it the input level. There they stay, however many parameters the default rig gets.
 - The others are called "Slot 96" and so on. Modules that a preset adds take them. Their display text comes from the module behind them.
 - Presets and projects save the assignment. The slot of a removed module stays reserved until no unused slot is left.
 

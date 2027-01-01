@@ -16,8 +16,8 @@ namespace gtr
 class HostParameterMap
 {
 public:
-    /** The Engine adds one more slot behind these. */
-    static constexpr int kNumSlots = 159;
+    /** The Engine adds two more slots behind these. */
+    static constexpr int kNumSlots = 158;
 
     HostParameterMap() : slots(size_t(kNumSlots)) {}
 

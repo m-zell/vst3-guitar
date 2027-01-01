@@ -1,4 +1,4 @@
-#include "gtr/dsp/MasterOutput.h"
+#include "gtr/dsp/LevelStage.h"
 
 #include "gtr/dsp/Math.h"
 
@@ -8,31 +8,41 @@
 namespace gtr
 {
 
+const ModuleInfo& InputLevel::moduleInfo()
+{
+    static const ModuleInfo info{"engine.input", "Input", ModuleCategory::Utility};
+    return info;
+}
+
+InputLevel::InputLevel() : LevelStage(moduleInfo(), -24, 24, -1000) {}
+
 const ModuleInfo& MasterOutput::moduleInfo()
 {
     static const ModuleInfo info{"engine.master_output", "Master Output", ModuleCategory::Utility};
     return info;
 }
 
-MasterOutput::MasterOutput()
-    : ModuleBase(moduleInfo()), level(add(ParameterInfo::continuous("level", "Level", kSilence, 12, 0, "dB")))
+MasterOutput::MasterOutput() : LevelStage(moduleInfo(), -60, 12, -60) {}
+
+LevelStage::LevelStage(const ModuleInfo& info, float minimum, float maximum, float silenceLevel)
+    : ModuleBase(info), silence(silenceLevel), level(add(ParameterInfo::continuous("level", "Level", minimum, maximum, 0, "dB")))
 {
 }
 
-void MasterOutput::prepare(double sampleRate, int)
+void LevelStage::prepare(double sampleRate, int)
 {
     gain.prepare(sampleRate, 0.02);
     reset();
 }
 
-void MasterOutput::reset() noexcept
+void LevelStage::reset() noexcept
 {
     gain.restart();
 }
 
-void MasterOutput::process(AudioBuffer& buffer) noexcept
+void LevelStage::process(AudioBuffer& buffer) noexcept
 {
-    gain.setTarget(levelToGain(level.get(), kSilence));
+    gain.setTarget(levelToGain(level.get(), silence));
     std::array<float, size_t(kNumChannels)> highest{};
     for (int i = 0; i < buffer.numFrames(); ++i)
     {
@@ -50,7 +60,7 @@ void MasterOutput::process(AudioBuffer& buffer) noexcept
             peaks[channel].store(highest[channel], std::memory_order_relaxed);
 }
 
-std::array<float, size_t(kNumChannels)> MasterOutput::takePeaks() noexcept
+std::array<float, size_t(kNumChannels)> LevelStage::takePeaks() noexcept
 {
     std::array<float, size_t(kNumChannels)> result{};
     for (size_t channel = 0; channel < result.size(); ++channel)

@@ -123,7 +123,7 @@ private:
 };
 
 /** What the meter of the main output shows. Survives the window, so that no overload goes unnoticed. */
-struct OutputLevels
+struct MeterLevels
 {
     static constexpr float kFloor = -60;
 
@@ -138,21 +138,21 @@ struct OutputLevels
         highest = kFloor;
         clipped = false;
     }
-    bool operator==(const OutputLevels&) const = default;
+    bool operator==(const MeterLevels&) const = default;
 };
 
 /** Two bars, the highest level and a clip warning that stays until a click resets it. */
 class LevelMeter final : public iplug::igraphics::IControl
 {
 public:
-    LevelMeter(const iplug::igraphics::IRECT& bounds, const OutputLevels& current, std::function<void()> reset);
+    LevelMeter(const iplug::igraphics::IRECT& bounds, const MeterLevels& current, std::function<void()> reset);
 
-    void show(const OutputLevels& newLevels);
+    void show(const MeterLevels& newLevels);
     void Draw(iplug::igraphics::IGraphics& graphics) override;
     void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
 
 private:
-    OutputLevels levels;
+    MeterLevels levels;
     const std::function<void()> onReset;
 };
 

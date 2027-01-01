@@ -178,6 +178,6 @@ void GuitarPlugin::ProcessBlock(sample** inputs, sample** outputs, int numFrames
 void GuitarPlugin::OnIdle()
 {
     engine.housekeeping();
-    updateOutputLevels();
+    updateLevels();
     updateEditor();
 }

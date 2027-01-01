@@ -80,7 +80,8 @@ struct Fixture
             const auto frames = std::min(kEngineBlockSize, int(input.size()) - start);
             for (size_t bus = 0; bus < left.size(); ++bus)
                 buffers[bus] = {left[bus].data() + start, right[bus].data() + start, frames};
-            plan.process({copy.data() + start, copy.data() + start, frames}, buffers);
+            const AudioBuffer block(copy.data() + start, copy.data() + start, frames);
+            plan.process(block, block, buffers);
         }
         return left;
     }

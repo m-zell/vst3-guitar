@@ -55,7 +55,8 @@ public:
     /** `nodes` are in the order of graph.nodes(), already prepared. The graph must be valid. */
     ExecutionPlan(const AudioGraph& graph, const Nodes& nodes);
 
-    void process(const AudioBuffer& input, const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept;
+    void process(const AudioBuffer& input, const AudioBuffer& guitar,
+                 const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept;
     void reset() noexcept;
 
     /** All outputs arrive with this delay. */
@@ -106,8 +107,10 @@ public:
     void publish(std::unique_ptr<ExecutionPlan> next) { slot.publish(std::move(next)); }
     void collectGarbage() { slot.collectGarbage(); }
 
-    /** Audio thread. Up to kEngineBlockSize frames. The outputs are overwritten. */
-    void process(const AudioBuffer& input, const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept;
+    /** Audio thread. Up to kEngineBlockSize frames. The outputs are overwritten. The modules listen to `guitar`, which
+        is the input before its level was changed. */
+    void process(const AudioBuffer& input, const AudioBuffer& guitar,
+                 const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept;
     void reset() noexcept;
 
     /** Audio thread: the plan that plays now. */

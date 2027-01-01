@@ -19,6 +19,7 @@ struct Preset
     std::vector<std::string> hostSlots; ///< See HostParameterMap.
     std::string rigTemplate = {};       ///< Id of the RigTemplate it started from, only for the display. May be empty.
     ModuleState output = {};            ///< The master output. Older presets have none and get its defaults.
+    ModuleState input = {};             ///< The input level, like the master output.
 };
 
 std::string presetToJson(const Preset& preset);

@@ -155,7 +155,7 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
     }
 #endif
 
-    const auto typeName = isTuner           ? std::string("Tuner")
+    const auto typeName = isTuner           ? std::string("Input & Tuner")
                           : isOutput        ? std::string("Master Output")
                           : type != nullptr ? type->name
                                             : std::string();
@@ -173,7 +173,7 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
                                                { askForLabel(titleArea.GetFromLeft(200), id, title); }));
         header = header.GetReducedFromLeft(72);
     }
-    const auto subtitle = isTuner             ? std::string("always first")
+    const auto subtitle = isTuner             ? std::string("hard strumming should reach about -6 dB")
                           : isOutput          ? std::string("volume of the whole rig, always last")
                           : title != typeName ? typeName
                                               : std::string();
@@ -203,6 +203,10 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
     for (const auto& entry : engine.parameters())
         if (entry.nodeId == selectedNode)
             parameters.push_back(&entry);
+    if (isTuner) // both belong to the guitar and share the first block
+        for (const auto& entry : engine.parameters())
+            if (entry.nodeId == gtr::Engine::kInputId)
+                parameters.insert(parameters.begin(), &entry);
     if (parameters.empty())
     {
         graphics->AttachControl(
@@ -228,15 +232,19 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
     }
     if (isTuner)
     {
-        largeTuner = new TunerDisplay(controls.GetReducedFromLeft(width * float(parameters.size()) + 30).GetFromTop(height));
+        const auto place = controls.GetReducedFromLeft(width * float(parameters.size()) + 20);
+        inputMeter =
+            new LevelMeter(place.GetFromLeft(place.W() * 0.5f - 8).GetFromTop(100), inputLevels, [this] { inputLevels.reset(); });
+        largeTuner = new TunerDisplay(place.GetFromRight(place.W() * 0.5f - 8).GetFromTop(100));
+        graphics->AttachControl(inputMeter);
         graphics->AttachControl(largeTuner);
     }
     if (isOutput)
     {
         const auto place = controls.GetReducedFromLeft(width * float(parameters.size()) + 30);
-        levelMeter = new LevelMeter(place.GetFromLeft(std::min(place.W(), 520.0f)).GetFromTop(100), outputLevels,
-                                    [this] { outputLevels.reset(); });
-        graphics->AttachControl(levelMeter);
+        outputMeter = new LevelMeter(place.GetFromLeft(std::min(place.W(), 520.0f)).GetFromTop(100), outputLevels,
+                                     [this] { outputLevels.reset(); });
+        graphics->AttachControl(outputMeter);
     }
 }
 
@@ -267,7 +275,7 @@ void GuitarPlugin::forgetControls()
 {
     statusText = latencyText = nullptr;
     headerTuner = largeTuner = nullptr;
-    levelMeter = nullptr;
+    inputMeter = outputMeter = nullptr;
     routingView = nullptr;
     textReceiver = nullptr;
 }
@@ -314,8 +322,10 @@ void GuitarPlugin::updateTexts()
     for (auto* display : {headerTuner, largeTuner})
         if (display != nullptr)
             display->show(tunerIsOn, reading);
-    if (levelMeter != nullptr)
-        levelMeter->show(outputLevels);
+    if (inputMeter != nullptr)
+        inputMeter->show(inputLevels);
+    if (outputMeter != nullptr)
+        outputMeter->show(outputLevels);
 
     // What the selected module reports is newer than the last message
     const auto* module = engine.module(selectedNode);
@@ -327,11 +337,13 @@ void GuitarPlugin::updateTexts()
     show(latencyText, "Latency " + std::to_string(engine.latencySamples()) + " samples");
 }
 
-void GuitarPlugin::updateOutputLevels()
+void GuitarPlugin::updateLevels()
 {
     // Also while the window is closed, so that it shows an overload when it opens
     const auto now = std::chrono::steady_clock::now();
-    outputLevels.update(engine.takeOutputPeaks(), std::chrono::duration<double>(now - lastLevelUpdate).count());
+    const auto seconds = std::chrono::duration<double>(now - lastLevelUpdate).count();
+    inputLevels.update(engine.takeInputPeaks(), seconds);
+    outputLevels.update(engine.takeOutputPeaks(), seconds);
     lastLevelUpdate = now;
 }
 
@@ -495,7 +507,10 @@ void GuitarPlugin::askForPresetToLoad()
                                gtr::Preset preset;
                                auto status = gtr::loadPresetFile(file.Get(), preset);
                                if (status)
+                               {
+                                   preset.input = engine.savePreset().input; // it fits the guitar that is plugged in now
                                    status = load(preset);
+                               }
                                message = status ? "Loaded " + std::string(file.Get()) : status.error;
                                if (status)
                                    DirtyParametersFromUI();

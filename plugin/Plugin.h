@@ -72,7 +72,7 @@ private:
     void remember(HistoryStep step);
     void stepThroughHistory(std::vector<HistoryStep>& from, std::vector<HistoryStep>& to);
     void selectSomethingThatExists();
-    void updateOutputLevels();
+    void updateLevels();
 
     // EditorHost
     [[nodiscard]] const gtr::ModuleRegistry& modules() const override { return registry(); }
@@ -91,14 +91,14 @@ private:
     std::string currentTemplate; ///< Id of the template that was chosen last, also after changes to it.
     std::vector<HistoryStep> undoSteps, redoSteps;
     RoutingView::Scroll routingScroll;
-    OutputLevels outputLevels;
+    MeterLevels inputLevels, outputLevels;
     std::chrono::steady_clock::time_point lastLevelUpdate = std::chrono::steady_clock::now();
     bool layoutOutdated = false; ///< The controls are rebuilt when none of them is in use, see updateEditor().
 
     // Belong to the window, nullptr while it is closed
     iplug::igraphics::ITextControl *statusText = nullptr, *latencyText = nullptr;
     TunerDisplay *headerTuner = nullptr, *largeTuner = nullptr;
-    LevelMeter* levelMeter = nullptr;
+    LevelMeter *inputMeter = nullptr, *outputMeter = nullptr;
     RoutingView* routingView = nullptr;
     TextReceiver* textReceiver = nullptr;
 };

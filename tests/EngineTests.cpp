@@ -5,6 +5,8 @@
 #include "gtr/dsp/Filters.h"
 #include "gtr/ir/StockCabinets.h"
 #include "gtr/ir/WavFile.h"
+#include "gtr/dsp/Math.h"
+#include "gtr/state/RigTemplates.h"
 
 #include <atomic>
 #include <chrono>
@@ -83,6 +85,35 @@ TEST_CASE("the gate in the effects loop follows the guitar and not the distorted
     for (size_t i = 24200; i < 48000; ++i)
         difference = std::max(difference, std::abs(gated[i] - open[i]));
     CHECK(difference < 0.02f * peak(open));
+}
+
+TEST_CASE("the input level does not change when a gate opens and closes")
+{
+    // Noise below the threshold, which 12 dB more would lift above it, and a note in the middle
+    auto input = noise(1e-3f, 96000);
+    const auto note = pluck(110, 48000, 24000);
+    for (size_t i = 0; i < note.size(); ++i)
+        input[24000 + i] += note[i];
+
+    AudioGraph graph;
+    graph.addNode("gate", "effect.noise_gate").state.parameters["threshold"] = -50;
+    graph.connectChain({"input", "gate", "output.main"});
+    const auto playAt = [&](double level)
+    {
+        Engine engine(builtinRegistry());
+        REQUIRE(engine.setGraph(graph));
+        engine.findParameter("input/level")->setValue(level);
+        engine.prepare(48000);
+        return play(engine, input);
+    };
+    const auto normal = playAt(0), louder = playAt(12);
+    const auto gain = decibelsToGain(12);
+    float difference = 0;
+    for (size_t i = 0; i < normal.size(); ++i)
+        difference = std::max(difference, std::abs(louder[i] - gain * normal[i]));
+    CHECK(difference < 1e-5f);
+    CHECK(peak(normal) > 0.1f);
+    CHECK(toDb(peak({louder.begin(), louder.begin() + 24000})) < -100);
 }
 
 TEST_CASE("the output does not depend on the block size or the sample type")
@@ -410,6 +441,42 @@ TEST_CASE("the master level changes the main output alone, without clicks, and r
     CHECK(largestStep < 0.008f); // the sine itself moves by 0.0065
 }
 
+TEST_CASE("the input level works like a louder guitar and leaves templates and older presets alone")
+{
+    const auto input = pluck(110, 48000, 24000);
+    auto louder = input;
+    for (auto& sample : louder)
+        sample *= decibelsToGain(12);
+
+    Engine raised(builtinRegistry()), reference(builtinRegistry());
+    raised.findParameter("input/level")->setValue(12);
+    raised.prepare(48000);
+    reference.prepare(48000);
+    const auto output = play(raised, input), expected = play(reference, louder);
+    float difference = 0;
+    for (size_t i = 0; i < output.size(); ++i)
+        difference = std::max(difference, std::abs(output[i] - expected[i]));
+    CHECK(difference < 1e-5f);
+    CHECK(raised.takeInputPeaks()[0] == doctest::Approx(peak(louder)));
+
+    REQUIRE(raised.setGraph(rigTemplates().back().graph));
+    CHECK(raised.findParameter("input/level")->value() == 12);
+
+    Preset saved;
+    REQUIRE(presetFromJson(presetToJson(raised.savePreset()), saved));
+    REQUIRE(reference.loadPreset(saved));
+    CHECK(reference.findParameter("input/level")->value() == 12);
+    saved.input = {}; // written before it existed
+    REQUIRE(reference.loadPreset(saved));
+    CHECK(reference.findParameter("input/level")->value() == 0);
+
+    CHECK(reference.isPinned(Engine::kInputLevelSlot));
+    CHECK(Engine::kInputLevelSlot == 158);
+    reference.setHostValue(Engine::kInputLevelSlot, 1.0);
+    play(reference, Signal(64, 0.0f));
+    CHECK(reference.findParameter("input/level")->value() == 24);
+}
+
 TEST_CASE("the master level has a host parameter of its own and older presets play at 0 dB")
 {
     Engine engine(builtinRegistry());
@@ -423,7 +490,7 @@ TEST_CASE("the master level has a host parameter of its own and older presets pl
     CHECK(Engine::kOutputLevelSlot == 159);
     CHECK(slotOf("output.main/level") == 159);
     CHECK(engine.isPinned(159));
-    CHECK_FALSE(engine.isPinned(158));
+    CHECK_FALSE(engine.isPinned(157));
 
     // Written before the master output existed, with a module in the last slot
     auto old = engine.savePreset();
