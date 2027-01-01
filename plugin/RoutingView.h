@@ -93,8 +93,10 @@ private:
     [[nodiscard]] int dropWireAt(float x, float y) const;
     /** The block at which a new path would end, or an empty string. */
     [[nodiscard]] std::string pathTargetAt(float x, float y) const;
-    /** Whether the rules of gtr::placement allow to drop the pressed block there, and if not, why. */
-    [[nodiscard]] gtr::Status canDropOn(size_t wire) const;
+    /** Whether the mouse holds something over a place where it cannot be dropped. */
+    [[nodiscard]] bool isOverForbiddenPlace() const;
+    /** Whether the rules of gtr::placement allow to drop the pressed block there. */
+    [[nodiscard]] bool canDropOn(size_t wire) const;
     void limitScroll();
     void showSelected();
 

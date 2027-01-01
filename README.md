@@ -41,7 +41,7 @@
 | Replace, rename, remove, send to an auxiliary output | Buttons next to the name of the module, or right-click the block |
 | Enter a number, reset a knob | Click the number, double-click the knob |
 
-**What can go where:** the signal changes on its way through the rig, so not every order makes sense. The editor only offers places that suit a module.
+**What can go where:** the signal changes on its way through the rig, so not every order makes sense. The editor only offers what suits a place: other modules are grey in the menus, and while you drag a block, a crossed circle marks the places where it cannot be dropped.
 
 | Module | Place |
 |---|---|
@@ -51,7 +51,7 @@
 | Cabinet | Behind a power amp, one in each path. No parallel path may bring it a signal that has not passed a power amp. |
 | Path strip | Anywhere |
 
-A module cannot be removed while another one needs it, for example a power amp in front of a cabinet. Remove the cabinet first, or use *Replace*. Older projects and presets with another order sound as before. The editor marks the blocks concerned with *Wrong Place*.
+*Remove* is grey while another module needs this one, for example a power amp in front of a cabinet. Remove the cabinet first, or use *Replace*. Older projects and presets with another order sound as before. The editor marks the blocks concerned with the crossed circle, and they can be dragged to a suitable place.
 
 Chorus and Flanger are in the loop of the first amp by default. Effects can also be placed after the cabinet, like in a studio after the recording. The editor marks them with *Behind Speaker*.
 

@@ -274,19 +274,21 @@ TEST_CASE("effects can be placed in the loop of an amp")
 namespace
 {
 
-std::string firstProblem(const AudioGraph& graph)
+using Rule = placement::Rule;
+using Problems = std::vector<placement::Problem>;
+
+Problems problemsOf(const AudioGraph& graph)
 {
-    const auto problems = placement::problemsOf(graph, builtinRegistry());
-    return problems.empty() ? "" : problems.front().text;
+    return placement::problemsOf(graph, builtinRegistry());
 }
 
 } // namespace
 
 TEST_CASE("the built-in rigs follow the placement rules")
 {
-    CHECK(firstProblem(makeDefaultPreset().graph).empty());
+    CHECK(problemsOf(makeDefaultPreset().graph).empty());
     for (const auto& entry : rigTemplates())
-        CHECK(firstProblem(entry.graph).empty());
+        CHECK(problemsOf(entry.graph).empty());
 }
 
 TEST_CASE("every category has its place")
@@ -297,27 +299,26 @@ TEST_CASE("every category has its place")
         path{"path", "utility.path"};
 
     // In front of the amp, in its loop, behind the speaker
-    CHECK(firstProblem(chain({pedal, pre, gate, power, cab})).empty());
-    CHECK(firstProblem(chain({pre, power, cab, pedal, path})).empty());
-    CHECK(firstProblem(chain({path, pre, gate, power, cab})).empty());
-    CHECK(firstProblem(chain({pre, power, path, cab})).empty());
+    CHECK(problemsOf(chain({pedal, pre, gate, power, cab})).empty());
+    CHECK(problemsOf(chain({pre, power, cab, pedal, path})).empty());
+    CHECK(problemsOf(chain({path, pre, gate, power, cab})).empty());
+    CHECK(problemsOf(chain({pre, power, path, cab})).empty());
     // Without cabinet or amp: direct recording, a cabinet in the host, a pedal as the preamp
-    CHECK(firstProblem(chain({pedal})).empty());
-    CHECK(firstProblem(chain({pre, pedal})).empty());
-    CHECK(firstProblem(chain({pre, power, pedal})).empty());
-    CHECK(firstProblem(chain({pedal, power, cab})).empty());
+    CHECK(problemsOf(chain({pedal})).empty());
+    CHECK(problemsOf(chain({pre, pedal})).empty());
+    CHECK(problemsOf(chain({pre, power, pedal})).empty());
+    CHECK(problemsOf(chain({pedal, power, cab})).empty());
 
-    CHECK(firstProblem(chain({cab})) == "Cabinet & Microphone needs a power amp in front of it");
-    CHECK(firstProblem(chain({pre, cab})) == "Cabinet & Microphone needs a power amp in front of it");
-    CHECK(firstProblem(chain({pre, power, cab, cab2})) == "Cabinet & Microphone cannot be behind Cabinet & Microphone");
-    CHECK(firstProblem(chain({pre, power, pedal, path, cab})) ==
-          "Overdrive cannot be between American Power Amp and Cabinet & Microphone");
-    CHECK(firstProblem(chain({power, pre, cab})) == "American Preamp cannot be behind American Power Amp");
-    CHECK(firstProblem(chain({pre, pedal, pre2})) == "High-Gain Preamp cannot be behind American Preamp");
-    CHECK(firstProblem(chain({pre, power, power2, cab})) == "High-Gain Power Amp cannot be behind American Power Amp");
+    CHECK((problemsOf(chain({cab})) == Problems{{"cab", Rule::CabinetWithoutPowerAmp}}));
+    CHECK((problemsOf(chain({pre, cab})) == Problems{{"cab", Rule::CabinetWithoutPowerAmp}}));
+    CHECK((problemsOf(chain({pre, power, cab, cab2})) == Problems{{"cab2", Rule::CabinetBehindCabinet}}));
+    CHECK((problemsOf(chain({pre, power, pedal, path, cab})) == Problems{{"pedal", Rule::EffectAtSpeakerLevel}}));
+    CHECK((problemsOf(chain({power, pre, cab})) == Problems{{"pre", Rule::PreampTooLate}}));
+    CHECK((problemsOf(chain({pre, pedal, pre2})) == Problems{{"pre2", Rule::PreampTooLate}}));
+    CHECK((problemsOf(chain({pre, power, power2, cab})) == Problems{{"power2", Rule::PowerAmpTooLate}}));
 
     // With the cabinet in front of the preamp every one of them is wrong
-    CHECK(placement::problemsOf(chain({cab, pre, power}), builtinRegistry()).size() == 3);
+    CHECK(problemsOf(chain({cab, pre, power})).size() == 3);
 }
 
 TEST_CASE("the placement rules look at all parallel paths")
@@ -327,18 +328,18 @@ TEST_CASE("the placement rules look at all parallel paths")
     // The plain guitar beside an amp may go to the output, but not into the cabinet
     auto graph = rig;
     REQUIRE_FALSE(editing::addPath(graph, registry, "overdrive", "output.main").empty());
-    CHECK(firstProblem(graph).empty());
+    CHECK(problemsOf(graph).empty());
     REQUIRE_FALSE(editing::addPath(graph, registry, "preamp_a", "cab_a").empty());
-    CHECK(firstProblem(graph) == "Cabinet A needs a power amp in front of it");
+    CHECK((problemsOf(graph) == Problems{{"cab_a", Rule::CabinetWithoutPowerAmp}}));
     // Two amps into one cabinet, one amp into two cabinets
     graph = rig;
     REQUIRE_FALSE(editing::addPath(graph, registry, "power_b", "cab_a").empty());
     REQUIRE_FALSE(editing::duplicatePath(graph, registry, "cab_a").empty());
-    CHECK(firstProblem(graph).empty());
+    CHECK(problemsOf(graph).empty());
     // A send to an auxiliary output is no part of the signal flow
     graph = rig;
     editing::toggleSend(graph, "preamp_a", 3);
-    CHECK(firstProblem(graph).empty());
+    CHECK(problemsOf(graph).empty());
 }
 
 TEST_CASE("a change must not break the placement rules, but may leave or repair what is already wrong")
@@ -347,14 +348,13 @@ TEST_CASE("a change must not break the placement rules, but may leave or repair 
     const auto rig = makeDefaultPreset().graph;
     auto changed = rig;
     REQUIRE(editing::moveInto(changed, "cab_a", {"distortion", "preamp_a"}));
-    CHECK_FALSE(placement::checkChange(rig, changed, registry));
-    CHECK(placement::checkChange(rig, changed, registry, "cab_a").error == "Cabinet A needs a power amp in front of it");
+    CHECK_FALSE(placement::isAllowed(rig, changed, registry));
     changed = rig;
     REQUIRE(editing::remove(changed, "power_a"));
-    CHECK(placement::checkChange(rig, changed, registry).error == "Cabinet A needs a power amp in front of it");
+    CHECK_FALSE(placement::isAllowed(rig, changed, registry)); // the cabinet needs it
     changed = rig;
     REQUIRE(editing::remove(changed, "preamp_a"));
-    CHECK(placement::checkChange(rig, changed, registry));
+    CHECK(placement::isAllowed(rig, changed, registry));
 
     // From an older project
     const auto old = chain({{"cab", "cab.speaker"}, {"pre", "preamp.american_clean"}, {"power", "power.american_clean"}});
@@ -362,19 +362,19 @@ TEST_CASE("a change must not break the placement rules, but may leave or repair 
     CHECK(engine.setGraph(old));
     changed = old;
     REQUIRE_FALSE(editing::insertBefore(changed, "pre", type("effect.chorus")).empty());
-    CHECK(placement::checkChange(old, changed, registry));
+    CHECK(placement::isAllowed(old, changed, registry));
     changed = old;
     REQUIRE_FALSE(editing::replace(changed, registry, "pre", type("preamp.modern_high_gain")).empty());
-    CHECK(placement::checkChange(old, changed, registry));
+    CHECK(placement::isAllowed(old, changed, registry));
     // A wrong module may only move to a right place
     changed = old;
     REQUIRE(editing::moveInto(changed, "cab", {"pre", "power"}));
-    CHECK(placement::checkChange(old, changed, registry));
-    CHECK_FALSE(placement::checkChange(old, changed, registry, "cab"));
+    CHECK(placement::isAllowed(old, changed, registry));
+    CHECK_FALSE(placement::isAllowed(old, changed, registry, "cab"));
     changed = old;
     REQUIRE(editing::moveInto(changed, "cab", {"power", "output.main"}));
-    CHECK(placement::checkChange(old, changed, registry, "cab"));
-    CHECK(firstProblem(changed).empty());
+    CHECK(placement::isAllowed(old, changed, registry, "cab"));
+    CHECK(problemsOf(changed).empty());
 }
 
 TEST_CASE("the default rig is arranged as in the documentation")

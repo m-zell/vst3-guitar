@@ -25,39 +25,35 @@ public:
         const auto* type = typeOf(node.id);
         if (type == nullptr)
             return;
-        const auto report = [&](Rule rule, const std::string& text)
-        { problems.push_back({node.id, rule, nameOf(node.id) + text}); };
+        const auto report = [&](Rule rule) { problems.push_back({node.id, rule}); };
         const auto everywhere = [](ModuleCategory) { return true; };
 
         switch (type->category)
         {
             case Preamp:
             case Amplifier:
-                if (const auto other = nearest(
+                if (finds(
                         node.id, false, [](auto c) { return c == Preamp || c == Amplifier || c == PowerAmp || c == Cabinet; },
-                        everywhere);
-                    !other.empty())
-                    report(Rule::PreampTooLate, " cannot be behind " + nameOf(other));
+                        everywhere))
+                    report(Rule::PreampTooLate);
                 break;
             case PowerAmp:
-                if (const auto other = nearest(
-                        node.id, false, [](auto c) { return c == Amplifier || c == PowerAmp || c == Cabinet; }, everywhere);
-                    !other.empty())
-                    report(Rule::PowerAmpTooLate, " cannot be behind " + nameOf(other));
+                if (finds(node.id, false, [](auto c) { return c == Amplifier || c == PowerAmp || c == Cabinet; }, everywhere))
+                    report(Rule::PowerAmpTooLate);
                 break;
             case Cabinet:
-                if (const auto other = nearest(node.id, false, [](auto c) { return c == Cabinet; }, everywhere); !other.empty())
-                    report(Rule::CabinetBehindCabinet, " cannot be behind " + nameOf(other));
+                if (finds(node.id, false, [](auto c) { return c == Cabinet; }, everywhere))
+                    report(Rule::CabinetBehindCabinet);
                 else if (hearsInputDirectly(node.id))
-                    report(Rule::CabinetWithoutPowerAmp, " needs a power amp in front of it");
+                    report(Rule::CabinetWithoutPowerAmp);
                 break;
             case Effect:
             {
                 const auto passes = [](auto c) { return c == Effect || c == Utility; };
-                const auto amp = nearest(node.id, false, [](auto c) { return c == Amplifier || c == PowerAmp; }, passes);
-                const auto cabinet = nearest(node.id, true, [](auto c) { return c == Cabinet; }, passes);
-                if (!amp.empty() && !cabinet.empty())
-                    report(Rule::EffectAtSpeakerLevel, " cannot be between " + nameOf(amp) + " and " + nameOf(cabinet));
+                const auto isBehindAmp = finds(node.id, false, [](auto c) { return c == Amplifier || c == PowerAmp; }, passes);
+                const auto leadsToCabinet = finds(node.id, true, [](auto c) { return c == Cabinet; }, passes);
+                if (isBehindAmp && leadsToCabinet)
+                    report(Rule::EffectAtSpeakerLevel);
                 break;
             }
             case Utility: break;
@@ -73,14 +69,8 @@ private:
         return node != nullptr ? registry.find(node->type) : nullptr;
     }
 
-    [[nodiscard]] std::string nameOf(std::string_view id) const
-    {
-        const auto* node = graph.find(id);
-        return node->label.empty() ? typeOf(id)->name : node->label;
-    }
-
-    /** The closest module in one direction that is `wanted`. The search goes on behind modules that it `passes`. */
-    [[nodiscard]] std::string nearest(const std::string& start, bool forwards, const Test& wanted, const Test& passes) const
+    /** Whether there is a module in one direction that is `wanted`. The search goes on behind modules that it `passes`. */
+    [[nodiscard]] bool finds(const std::string& start, bool forwards, const Test& wanted, const Test& passes) const
     {
         std::set<std::string> seen{start};
         std::vector<std::string> open{start};
@@ -94,11 +84,11 @@ private:
                 if (type == nullptr || !seen.insert(next).second)
                     continue;
                 if (wanted(type->category))
-                    return next;
+                    return true;
                 if (passes(type->category))
                     open.push_back(next);
             }
-        return {};
+        return false;
     }
 
     /** Whether there is a way from the input that does not lead through a power amp. */
@@ -136,16 +126,13 @@ std::vector<Problem> problemsOf(const AudioGraph& graph, const ModuleRegistry& r
     return problems;
 }
 
-Status checkChange(const AudioGraph& before, const AudioGraph& after, const ModuleRegistry& registry, std::string_view placed)
+bool isAllowed(const AudioGraph& before, const AudioGraph& after, const ModuleRegistry& registry, std::string_view placed)
 {
     auto known = problemsOf(before, registry);
-    const auto problems = problemsOf(after, registry);
-    // What is wrong with the module in the hand of the user explains more than what it would do to the others
-    for (const auto& problem : problems)
-        if (problem.node == placed)
-            return Status::failure(problem.text);
-    for (const auto& problem : problems)
+    for (const auto& problem : problemsOf(after, registry))
     {
+        if (problem.node == placed)
+            return false;
         // A module that replaced another one takes over its problem
         const auto isNew = before.find(problem.node) == nullptr;
         const auto old = std::find_if(known.begin(), known.end(),
@@ -154,24 +141,10 @@ Status checkChange(const AudioGraph& before, const AudioGraph& after, const Modu
                                                  (isNew ? after.find(candidate.node) == nullptr : candidate.node == problem.node);
                                       });
         if (old == known.end())
-            return Status::failure(problem.text);
+            return false;
         known.erase(old);
     }
-    return Status::success();
-}
-
-const char* summaryFor(ModuleCategory category) noexcept
-{
-    switch (category)
-    {
-        case Amplifier:
-        case Preamp: return "only one in a path, before power amp and cabinet";
-        case PowerAmp: return "only one in a path, behind the preamp, before the cabinet";
-        case Cabinet: return "only directly behind a power amp";
-        case Effect: return "not between power amp and cabinet";
-        case Utility: break;
-    }
-    return "";
+    return true;
 }
 
 } // namespace gtr::placement

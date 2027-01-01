@@ -156,25 +156,30 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
     const auto* type = node != nullptr ? registry().find(node->type) : nullptr;
     const auto isTuner = selectedNode == gtr::Engine::kTunerId, isOutput = selectedNode == gtr::Engine::kOutputId;
 
-    placementHint.clear();
-    for (const auto& problem : gtr::placement::problemsOf(graph, registry()))
-        if (problem.node == selectedNode)
-            placementHint = problem.text + ". Drag it to another place.";
-
     // ---- Name and actions ----
     auto header = area.GetFromTop(26);
     if (node != nullptr)
     {
-        const auto addButton = [&](float width, const char* label, std::function<void()> action, bool lit = false)
+        const auto addButton = [&](float width, const char* label, std::function<void()> action, bool enabled = true)
         {
-            graphics->AttachControl(new TextButton(header.GetFromRight(width), label, std::move(action), lit));
+            graphics->AttachControl(new TextButton(header.GetFromRight(width), label, std::move(action), false, enabled));
             header = header.GetReducedFromRight(width + 6);
         };
         const auto id = selectedNode;
-        addButton(74, "Remove", [this, id]
-                  { changeRouting([id](AudioGraph& changed) { return editing::remove(changed, id) ? id : std::string(); }); });
-        addButton(104, editing::isInParallelPath(graph, id) ? "Duplicate Path" : "Duplicate", [this, id]
-                  { changeRouting([id](AudioGraph& changed) { return editing::duplicatePath(changed, registry(), id); }); });
+        auto doubled = graph;
+        editing::duplicatePath(doubled, registry(), id);
+        const auto canDuplicate = gtr::placement::isAllowed(graph, doubled, registry());
+        auto without = graph;
+        editing::remove(without, id);
+        const auto canRemove = gtr::placement::isAllowed(graph, without, registry()); // not while another module needs it
+        addButton(
+            74, "Remove", [this, id]
+            { changeRouting([id](AudioGraph& changed) { return editing::remove(changed, id) ? id : std::string(); }); },
+            canRemove);
+        addButton(
+            104, editing::isInParallelPath(graph, id) ? "Duplicate Path" : "Duplicate",
+            [this, id] { changeRouting([id](AudioGraph& changed) { return editing::duplicatePath(changed, registry(), id); }); },
+            canDuplicate);
         const auto splitArea = header.GetFromRight(124);
         addButton(124, "Add Parallel Path", [this, id, splitArea] { routingView->openSplitMenu(id, splitArea); });
         const auto replaceArea = header.GetFromRight(80);
@@ -395,12 +400,10 @@ void GuitarPlugin::updateTexts()
     // What the selected module reports is newer than the last message
     const auto* module = engine.module(selectedNode);
     const auto status = module != nullptr ? module->status() : std::string();
-    show(statusText, !refusal.empty()         ? refusal
-                     : !status.empty()        ? status
-                     : !message.empty()       ? message
-                     : !placementHint.empty() ? placementHint
-                                              : "Click + to insert a module.  Click the fork below it to split the signal into a "
-                                                "parallel path.  Drag a block to move it.  Right-click for more.");
+    show(statusText, !status.empty()    ? status
+                     : !message.empty() ? message
+                                        : "Click + to insert a module.  Click the fork below it to split the signal into a "
+                                          "parallel path.  Drag a block to move it.  Right-click for more.");
     show(latencyText, "Latency " + std::to_string(engine.latencySamples()) + " samples");
 }
 
@@ -453,13 +456,7 @@ void GuitarPlugin::select(const std::string& nodeId)
         return;
     selectedNode = nodeId;
     message.clear();
-    refusal.clear();
     layoutOutdated = true;
-}
-
-void GuitarPlugin::tell(const std::string& text)
-{
-    refusal = text;
 }
 
 void GuitarPlugin::askForText(const IRECT& area, const std::string& text, std::function<void(const std::string&)> done)
@@ -491,11 +488,7 @@ void GuitarPlugin::changeRouting(const std::function<std::string(AudioGraph&)>& 
     const auto& before = step.graph;
     auto after = before;
     const auto toSelect = change(after);
-    if (toSelect.empty())
-        return;
-    if (const auto status = gtr::placement::checkChange(before, after, registry()); !status)
-        return tell("Not possible: " + status.error);
-    if (!applyRouting(after))
+    if (toSelect.empty() || !gtr::placement::isAllowed(before, after, registry()) || !applyRouting(after))
         return;
     remember(step);
 
@@ -547,7 +540,6 @@ bool GuitarPlugin::applyRouting(const AudioGraph& graph)
 {
     const auto status = engine.setGraph(graph);
     message = status.error;
-    refusal.clear();
     layoutOutdated = true;
     if (!status)
         return false;

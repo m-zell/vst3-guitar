@@ -37,7 +37,7 @@ struct Problem
 {
     std::string node;
     Rule rule;
-    std::string text; ///< One sentence for the user, with the names of the modules.
+    bool operator==(const Problem&) const = default;
 };
 
 /** All modules at places that do not suit them, in the order of nodes(). */
@@ -45,10 +45,6 @@ std::vector<Problem> problemsOf(const AudioGraph& graph, const ModuleRegistry& r
 
 /** Whether a change of the routing respects the rules. Problems that were there before do not count, so that an older rig can
     be edited and repaired step by step. `placed` is a module that the change puts somewhere. It must fit there in any case. */
-Status checkChange(const AudioGraph& before, const AudioGraph& after, const ModuleRegistry& registry,
-                   std::string_view placed = {});
-
-/** The rule of a category in a few words, or an empty string if it can be anywhere. */
-const char* summaryFor(ModuleCategory category) noexcept;
+bool isAllowed(const AudioGraph& before, const AudioGraph& after, const ModuleRegistry& registry, std::string_view placed = {});
 
 } // namespace gtr::placement
