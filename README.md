@@ -46,12 +46,12 @@
 | Module | Place |
 |---|---|
 | Effects | Anywhere but between a power amp and its cabinet |
-| Preamp | Before power amp and cabinet, one in each path |
+| Preamp | Before power amp and cabinet, one in each path. A path without an amp gets preamp and power amp together, from *Amplifiers* in the menu. |
 | Power amp | Behind the preamp and before the cabinet, one in each path. It also works without a preamp, for example behind a distortion pedal. |
 | Cabinet | Behind a power amp, one in each path. No parallel path may bring it a signal that has not passed a power amp. |
 | Path strip | Anywhere |
 
-*Remove* is grey while another module needs this one, for example a power amp in front of a cabinet. Remove the cabinet first, or use *Replace*. Older projects and presets with another order sound as before. The editor marks the blocks concerned with the crossed circle, and they can be dragged to a suitable place.
+A power amp belongs to its path for good. *Replace* exchanges it, and it only disappears with *Remove Path*, except for the last one of the rig. Older projects and presets with another order sound as before. The editor marks the blocks concerned with the crossed circle, and they can be dragged to a suitable place.
 
 Chorus and Flanger are in the loop of the first amp by default. Effects can also be placed after the cabinet, like in a studio after the recording. The editor marks them with *Behind Speaker*.
 

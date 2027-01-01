@@ -1,5 +1,7 @@
 #include "gtr/graph/PlacementRules.h"
 
+#include "gtr/graph/GraphEditing.h"
+
 #include <algorithm>
 #include <functional>
 #include <set>
@@ -36,6 +38,8 @@ public:
                         node.id, false, [](auto c) { return c == Preamp || c == Amplifier || c == PowerAmp || c == Cabinet; },
                         everywhere))
                     report(Rule::PreampTooLate);
+                else if (type->category == Preamp && !finds(node.id, true, [](auto c) { return c == PowerAmp; }, everywhere))
+                    report(Rule::PreampWithoutPowerAmp);
                 break;
             case PowerAmp:
                 if (finds(node.id, false, [](auto c) { return c == Amplifier || c == PowerAmp || c == Cabinet; }, everywhere))
@@ -115,6 +119,17 @@ private:
     const ModuleRegistry& registry;
 };
 
+bool isPowerAmp(const ModuleInfo* type)
+{
+    return type != nullptr && (type->category == PowerAmp || type->category == Amplifier);
+}
+
+bool hasPowerAmp(const AudioGraph& graph, const ModuleRegistry& registry)
+{
+    return std::any_of(graph.nodes().begin(), graph.nodes().end(),
+                       [&](const GraphNode& node) { return isPowerAmp(registry.find(node.type)); });
+}
+
 } // namespace
 
 std::vector<Problem> problemsOf(const AudioGraph& graph, const ModuleRegistry& registry)
@@ -128,6 +143,8 @@ std::vector<Problem> problemsOf(const AudioGraph& graph, const ModuleRegistry& r
 
 bool isAllowed(const AudioGraph& before, const AudioGraph& after, const ModuleRegistry& registry, std::string_view placed)
 {
+    if (hasPowerAmp(before, registry) && !hasPowerAmp(after, registry))
+        return false;
     auto known = problemsOf(before, registry);
     for (const auto& problem : problemsOf(after, registry))
     {
@@ -145,6 +162,21 @@ bool isAllowed(const AudioGraph& before, const AudioGraph& after, const ModuleRe
         known.erase(old);
     }
     return true;
+}
+
+bool canRemove(const AudioGraph& graph, const ModuleRegistry& registry, std::string_view id)
+{
+    const auto* node = graph.find(id);
+    if (node == nullptr)
+        return false;
+    if (isPowerAmp(registry.find(node->type)))
+    {
+        const auto problems = problemsOf(graph, registry);
+        if (std::none_of(problems.begin(), problems.end(), [id](const Problem& problem) { return problem.node == id; }))
+            return false;
+    }
+    auto without = graph;
+    return editing::remove(without, id) && isAllowed(graph, without, registry);
 }
 
 } // namespace gtr::placement

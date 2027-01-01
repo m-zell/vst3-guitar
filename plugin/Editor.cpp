@@ -169,13 +169,10 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
         auto doubled = graph;
         editing::duplicatePath(doubled, registry(), id);
         const auto canDuplicate = gtr::placement::isAllowed(graph, doubled, registry());
-        auto without = graph;
-        editing::remove(without, id);
-        const auto canRemove = gtr::placement::isAllowed(graph, without, registry()); // not while another module needs it
         addButton(
             74, "Remove", [this, id]
             { changeRouting([id](AudioGraph& changed) { return editing::remove(changed, id) ? id : std::string(); }); },
-            canRemove);
+            gtr::placement::canRemove(graph, registry(), id));
         addButton(
             104, editing::isInParallelPath(graph, id) ? "Duplicate Path" : "Duplicate",
             [this, id] { changeRouting([id](AudioGraph& changed) { return editing::duplicatePath(changed, registry(), id); }); },

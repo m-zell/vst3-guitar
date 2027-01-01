@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Placement rules in the editor: amps and cabinets can only be placed where the signal suits them, for example a cabinet only behind a power amp. Menus disable what does not fit, and a crossed circle marks unsuitable places while a block is dragged. Projects and presets with another order load and sound as before, and the blocks concerned are marked
+- Placement rules in the editor: amps and cabinets can only be placed where the signal suits them, for example a cabinet only behind a power amp. Menus disable what does not fit, and a crossed circle marks unsuitable places while a block is dragged. Power amps come with a complete amp and can be replaced, but not removed on their own. Projects and presets with another order load and sound as before, and the blocks concerned are marked
 - Presets in the plugin: a list with the built-in sounds and your own presets, with search, renaming, deleting and import. The name of the current sound is always visible and marked when it was edited, and **<** and **>** go through the list. *Save* and *Save As* replace the file dialog
 - The row for quick switching shows favorites, up to eight built-in sounds or own presets. It starts with the four built-in ones
 - Choosing a preset keeps the tuner, the input level and the master level and can be undone. *Load Preset* used to replace them

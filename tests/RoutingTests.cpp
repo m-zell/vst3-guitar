@@ -305,16 +305,17 @@ TEST_CASE("every category has its place")
     CHECK(problemsOf(chain({pre, power, path, cab})).empty());
     // Without cabinet or amp: direct recording, a cabinet in the host, a pedal as the preamp
     CHECK(problemsOf(chain({pedal})).empty());
-    CHECK(problemsOf(chain({pre, pedal})).empty());
     CHECK(problemsOf(chain({pre, power, pedal})).empty());
     CHECK(problemsOf(chain({pedal, power, cab})).empty());
 
     CHECK((problemsOf(chain({cab})) == Problems{{"cab", Rule::CabinetWithoutPowerAmp}}));
-    CHECK((problemsOf(chain({pre, cab})) == Problems{{"cab", Rule::CabinetWithoutPowerAmp}}));
+    CHECK(
+        (problemsOf(chain({pre, cab})) == Problems{{"pre", Rule::PreampWithoutPowerAmp}, {"cab", Rule::CabinetWithoutPowerAmp}}));
+    CHECK((problemsOf(chain({pre, pedal})) == Problems{{"pre", Rule::PreampWithoutPowerAmp}}));
     CHECK((problemsOf(chain({pre, power, cab, cab2})) == Problems{{"cab2", Rule::CabinetBehindCabinet}}));
     CHECK((problemsOf(chain({pre, power, pedal, path, cab})) == Problems{{"pedal", Rule::EffectAtSpeakerLevel}}));
     CHECK((problemsOf(chain({power, pre, cab})) == Problems{{"pre", Rule::PreampTooLate}}));
-    CHECK((problemsOf(chain({pre, pedal, pre2})) == Problems{{"pre2", Rule::PreampTooLate}}));
+    CHECK((problemsOf(chain({pre, pedal, pre2, power})) == Problems{{"pre2", Rule::PreampTooLate}}));
     CHECK((problemsOf(chain({pre, power, power2, cab})) == Problems{{"power2", Rule::PowerAmpTooLate}}));
 
     // With the cabinet in front of the preamp every one of them is wrong
@@ -354,6 +355,33 @@ TEST_CASE("a change must not break the placement rules, but may leave or repair 
     CHECK_FALSE(placement::isAllowed(rig, changed, registry)); // the cabinet needs it
     changed = rig;
     REQUIRE(editing::remove(changed, "preamp_a"));
+    CHECK(placement::isAllowed(rig, changed, registry));
+
+    // A power amp stays in its path. It can be replaced or go together with the path, as long as another one is left
+    CHECK_FALSE(placement::canRemove(rig, registry, "power_a"));
+    CHECK(placement::canRemove(rig, registry, "preamp_a"));
+    CHECK(placement::canRemove(rig, registry, "cab_a"));
+    CHECK_FALSE(placement::canRemove(chain({{"power", "power.american_clean"}}), registry, "power"));
+    changed = rig;
+    REQUIRE_FALSE(editing::replace(changed, registry, "power_a", type("power.modern_high_gain")).empty());
+    CHECK(placement::isAllowed(rig, changed, registry));
+    changed = rig;
+    REQUIRE(editing::removePath(changed, "path_a"));
+    CHECK(placement::isAllowed(rig, changed, registry));
+    const auto oneAmp = changed;
+    REQUIRE(editing::removePath(changed, "path_b"));
+    CHECK_FALSE(placement::isAllowed(oneAmp, changed, registry));
+    // A second one in a row, from an older project, can go
+    const auto two = chain({{"power", "power.american_clean"}, {"power2", "power.modern_high_gain"}});
+    CHECK(placement::canRemove(two, registry, "power2"));
+    CHECK_FALSE(placement::canRemove(two, registry, "power"));
+    // A new path gets a complete amp, a preamp alone would lack its power amp
+    changed = rig;
+    REQUIRE_FALSE(editing::insertAfter(changed, "path_direct", type("preamp.american_clean")).empty());
+    CHECK_FALSE(placement::isAllowed(rig, changed, registry));
+    changed = rig;
+    const auto preamp = editing::insertAfter(changed, "path_direct", type("preamp.american_clean"));
+    REQUIRE_FALSE(editing::completeAmp(changed, registry, preamp).empty());
     CHECK(placement::isAllowed(rig, changed, registry));
 
     // From an older project

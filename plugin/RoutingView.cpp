@@ -665,9 +665,9 @@ bool RoutingView::OnKeyDown(float, float, const IKeyPress& key)
 {
     if (key.VK != kVK_DELETE && key.VK != kVK_BACK)
         return false;
-    if (graph.find(host.selected()) == nullptr)
-        return false;
     const auto id = host.selected();
+    if (!placement::canRemove(graph, host.modules(), id))
+        return false;
     host.changeRouting([id](AudioGraph& changed) { return editing::remove(changed, id) ? id : std::string(); });
     return true;
 }
@@ -696,6 +696,15 @@ void RoutingView::addModuleItems(IPopupMenu& target, const ModuleEdit& edit, con
         return !edit(changed, type, isCompleteAmp).empty() && placement::isAllowed(graph, changed, host.modules());
     };
 
+    // A power amp comes and goes with its amp or path and can only be exchanged. Alone it is offered where an older rig lacks one
+    const auto repairs = [&](const gtr::ModuleInfo& type)
+    {
+        auto changed = graph;
+        return !edit(changed, type, false).empty() &&
+               placement::problemsOf(changed, host.modules()).size() < placement::problemsOf(graph, host.modules()).size();
+    };
+    const auto replacesPowerAmp = old != nullptr && old->category == PowerAmp;
+
     const auto all = host.modules().modules();
     for (const auto category : {Effect, Amplifier, Preamp, PowerAmp, Cabinet, Utility})
     {
@@ -704,10 +713,12 @@ void RoutingView::addModuleItems(IPopupMenu& target, const ModuleEdit& edit, con
         {
             if (old != nullptr && old->typeId == type.typeId)
                 continue;
+            if (replacesPowerAmp ? category != PowerAmp : type.category == PowerAmp && !repairs(type))
+                continue;
             if (type.category == category)
                 choices.push_back({type.name, type, false, isAllowed(type, false)});
-            // Preamp and power amp in one step, but not in place of a power amp alone
-            if (category == Amplifier && !type.powerAmp.empty() && (old == nullptr || old->category != PowerAmp))
+            // Preamp and power amp in one step
+            if (category == Amplifier && !type.powerAmp.empty())
                 choices.push_back({type.ampName, type, true, isAllowed(type, true)});
         }
         if (choices.empty())
@@ -827,14 +838,14 @@ void RoutingView::openPlusMenu(const RoutingLayout::Wire& wire)
     const auto connection = wire.connection;
     if (const auto preamp = editing::loopAround(graph, host.modules(), connection); !preamp.empty())
         menu.AddItem(("Effects loop of " + titleOf(preamp)).c_str(), -1, IPopupMenu::Item::kTitle);
-    else if (editing::isBehindCabinet(graph, host.modules(), connection.to))
-        menu.AddItem("Behind the speaker, as in a studio", -1, IPopupMenu::Item::kTitle);
     addModuleItems(menu, inserting([connection](AudioGraph& changed, const gtr::ModuleInfo& type)
                                    { return editing::insertInto(changed, connection, type); }));
     menu.AddSeparator();
     auto* paths = new IPopupMenu(); // the menu deletes it
     addSplitItems(*paths, connection.to, splittingInto(connection));
     menu.AddItem("Split the Signal Here", paths);
+    auto disconnected = graph;
+    disconnected.disconnect(connection.from, connection.to);
     addItem(
         menu, "Remove this connection",
         [this, connection]
@@ -842,7 +853,7 @@ void RoutingView::openPlusMenu(const RoutingLayout::Wire& wire)
             host.changeRouting([&](AudioGraph& changed)
                                { return changed.disconnect(connection.from, connection.to) ? host.selected() : std::string(); });
         },
-        editing::canDisconnect(graph, connection));
+        editing::canDisconnect(graph, connection) && placement::isAllowed(graph, disconnected, host.modules()));
     const auto plus = plusOf(wire);
     openMenu(IRECT(plus.x - 9, plus.y - 9, plus.x + 9, plus.y + 9));
 }
@@ -879,8 +890,8 @@ void RoutingView::openBlockMenu(const std::string& id, float x, float y)
     if (isModule)
     {
         const auto inPath = editing::isInParallelPath(graph, id);
-        auto without = graph;
-        editing::remove(without, id);
+        auto withoutPath = graph;
+        editing::removePath(withoutPath, id);
         auto doubled = graph;
         editing::duplicatePath(doubled, host.modules(), id);
         menu.AddSeparator();
@@ -892,9 +903,10 @@ void RoutingView::openBlockMenu(const std::string& id, float x, float y)
                 placement::isAllowed(graph, doubled, host.modules()));
         menu.AddSeparator();
         addItem(menu, "Remove", change([id](AudioGraph& changed) { return editing::remove(changed, id) ? id : std::string(); }),
-                placement::isAllowed(graph, without, host.modules())); // not while another module needs it
+                placement::canRemove(graph, host.modules(), id));
         addItem(menu, "Remove Path",
-                change([id](AudioGraph& changed) { return editing::removePath(changed, id) ? id : std::string(); }), inPath);
+                change([id](AudioGraph& changed) { return editing::removePath(changed, id) ? id : std::string(); }),
+                inPath && placement::isAllowed(graph, withoutPath, host.modules()));
     }
     openMenu(IRECT(x, y, x, y));
 }
