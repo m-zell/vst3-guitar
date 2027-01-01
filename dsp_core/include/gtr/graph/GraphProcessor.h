@@ -25,16 +25,26 @@ inline constexpr int kEngineBlockSize = 64;
 class NodeRuntime
 {
 public:
+    /** Takes a module into use. prepare() must follow before the first block.
+        @param nodeId      GraphNode::id.
+        @param audioModule Belongs to this object from now on. */
     NodeRuntime(std::string nodeId, std::unique_ptr<IAudioModule> audioModule);
 
+    /** Prepares the module for blocks of kEngineBlockSize and its bypass.
+        @param sampleRate In hertz. */
     void prepare(double sampleRate);
+    /** Forgets all past audio of the module and of the bypass. */
     void reset() noexcept;
-    /** `guitar` is the input of the whole graph. */
+    /** Processes one block, or passes it on with the same delay while the module is bypassed.
+        @param buffer Up to kEngineBlockSize frames. Changes in place.
+        @param guitar The input of the whole graph for IAudioModule::listen(). As many frames.
+        @par Thread
+        Audio thread. */
     void process(AudioBuffer& buffer, const AudioBuffer& guitar) noexcept;
 
-    const std::string id;
-    const std::unique_ptr<IAudioModule> module;
-    Parameter bypass;
+    const std::string id;                       ///< GraphNode::id.
+    const std::unique_ptr<IAudioModule> module; ///< Never nullptr.
+    Parameter bypass;                           ///< Every module gets this switch from the engine and needs none of its own.
 
 private:
     FixedDelay dryDelay; ///< A bypassed module still delays, otherwise parallel paths would drift apart.
@@ -50,16 +60,26 @@ private:
 class ExecutionPlan
 {
 public:
-    using Nodes = std::vector<std::shared_ptr<NodeRuntime>>;
+    using Nodes = std::vector<std::shared_ptr<NodeRuntime>>; ///< The modules, shared with other plans.
 
-    /** `nodes` are in the order of graph.nodes(), already prepared. The graph must be valid. */
+    /** Allocates all buffers and calculates the delays.
+        @param graph Must be valid, see AudioGraph::validate().
+        @param nodes In the order of graph.nodes(), already prepared. */
     ExecutionPlan(const AudioGraph& graph, const Nodes& nodes);
 
+    /** Processes one block.
+        @param input   Up to kEngineBlockSize frames.
+        @param guitar  The input before its level was changed. As many frames.
+        @param outputs One buffer per bus. Overwritten, also those without a connection.
+        @par Thread
+        Audio thread. */
     void process(const AudioBuffer& input, const AudioBuffer& guitar,
                  const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept;
+    /** Forgets all past audio of the modules and the delays. */
     void reset() noexcept;
 
-    /** All outputs arrive with this delay. */
+    /** The delay of all outputs.
+        @return Samples. */
     [[nodiscard]] int latencySamples() const noexcept { return latency; }
 
     /** Parameters by host slot, used by the Engine to deliver automation. Empty slots contain nullptr. */
@@ -100,20 +120,35 @@ class GraphProcessor
 public:
     ~GraphProcessor();
 
-    /** Only while no audio is processed. */
+    /** Takes a waiting plan over and sets the length of the fades. Only while no audio is processed.
+        @param sampleRate In hertz. */
     void prepare(double sampleRate);
 
-    /** Main thread. The audio thread takes the plan over at its next block. */
+    /** Hands over a new plan. The audio thread changes to it at its next block.
+        @param next Belongs to the processor from now on.
+        @par Thread
+        Main thread. */
     void publish(std::unique_ptr<ExecutionPlan> next) { slot.publish(std::move(next)); }
+    /** Deletes the plans that are no longer played.
+        @par Thread
+        Main thread. */
     void collectGarbage() { slot.collectGarbage(); }
 
-    /** Audio thread. Up to kEngineBlockSize frames. The outputs are overwritten. The modules listen to `guitar`, which
-        is the input before its level was changed. */
+    /** Processes one block.
+        @param input   Up to kEngineBlockSize frames.
+        @param guitar  The input before its level was changed, for the modules that listen to it. As many frames.
+        @param outputs One buffer per bus. Overwritten.
+        @par Thread
+        Audio thread. */
     void process(const AudioBuffer& input, const AudioBuffer& guitar,
                  const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept;
+    /** Forgets all past audio of the current plan. */
     void reset() noexcept;
 
-    /** Audio thread: the plan that plays now. */
+    /** The plan that plays now.
+        @return nullptr before the first one.
+        @par Thread
+        Audio thread. */
     [[nodiscard]] ExecutionPlan* current() const noexcept { return plan; }
 
 private:

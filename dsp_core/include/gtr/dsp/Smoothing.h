@@ -10,6 +10,9 @@ namespace gtr
 class LinearRamp
 {
 public:
+    /** Sets the speed and restarts.
+        @param sampleRate In hertz.
+        @param seconds    Time for every movement. */
     void prepare(double sampleRate, double seconds) noexcept
     {
         length = std::max(1, int(sampleRate * seconds));
@@ -19,6 +22,8 @@ public:
     /** The next target applies at once, because there is no sound yet that could click. */
     void restart() noexcept { fresh = true; }
 
+    /** Starts to move, unless the target is the same as before.
+        @param value The new target. */
     void setTarget(float value) noexcept
     {
         if (fresh)
@@ -35,6 +40,8 @@ public:
         step = (target - current) / float(length);
     }
 
+    /** Moves on by one sample.
+        @return The value for this sample. */
     float next() noexcept
     {
         if (remaining == 0)
@@ -43,7 +50,11 @@ public:
         return current;
     }
 
+    /** Whether the target has not been reached yet.
+        @return False if next() would return the same value again. */
     [[nodiscard]] bool isMoving() const noexcept { return remaining > 0; }
+    /** The value of the last sample.
+        @return Does not move on. */
     [[nodiscard]] float value() const noexcept { return remaining == 0 ? target : current; }
 
 private:
@@ -56,7 +67,10 @@ private:
 class BlockSmoother
 {
 public:
-    /** Returns true if the value moved, which means that everything derived from it is outdated. */
+    /** Moves on by one block.
+        @param target The value of the control.
+        @param amount Share of the distance that is covered in one block.
+        @return True if the value moved, which means that everything derived from it is outdated. */
     bool advance(float target, float amount = 0.2f) noexcept
     {
         if (!valid)
@@ -74,6 +88,8 @@ public:
 
     /** The next call of advance() jumps to its target and reports a change. */
     void invalidate() noexcept { valid = false; }
+    /** The smoothed value.
+        @return Does not move on. */
     [[nodiscard]] float value() const noexcept { return current; }
 
 private:

@@ -1,5 +1,6 @@
 #include "Cabinet.h"
 
+#include "gtr/core/ModuleRegistry.h"
 #include "gtr/dsp/Math.h"
 
 #include <utility>
@@ -113,7 +114,12 @@ void Cabinet::process(AudioBuffer& buffer) noexcept
 
 std::vector<PropertyInfo> Cabinet::properties() const
 {
-    return {{kIrFileProperty, "Impulse Response", PropertyInfo::Kind::File, "wav"}};
+    return {{.id = kIrFileProperty,
+             .name = "Impulse Response",
+             .kind = PropertyInfo::Kind::File,
+             .fileExtensions = "wav",
+             .activatedBy = "source",
+             .activationValue = float(Source::File)}};
 }
 
 std::string Cabinet::property(std::string_view id) const
@@ -144,6 +150,11 @@ std::string Cabinet::status() const
 void Cabinet::housekeeping()
 {
     mailbox->slot.collectGarbage();
+}
+
+void registerCabinet(ModuleRegistry& registry)
+{
+    registry.add<Cabinet>();
 }
 
 } // namespace gtr

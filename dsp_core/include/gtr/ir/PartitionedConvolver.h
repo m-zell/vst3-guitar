@@ -13,14 +13,18 @@ namespace gtr
 class PreparedIr
 {
 public:
-    /** Allocates and transforms, so never call it on the audio thread. The samples must have the sample rate at
-        which the convolver runs. */
+    /** Cuts and transforms. Allocates, so never call it on the audio thread.
+        @param samples Must have the sample rate at which the convolver runs. */
     explicit PreparedIr(const std::vector<float>& samples);
 
-    static constexpr int kPartitionSize = 64;
-    static constexpr int kFftSize = 2 * kPartitionSize;
+    static constexpr int kPartitionSize = 64;           ///< Samples per partition.
+    static constexpr int kFftSize = 2 * kPartitionSize; ///< Length of the transforms.
 
+    /** The length of the impulse response.
+        @return Samples. */
     [[nodiscard]] int length() const noexcept { return numSamples; }
+    /** The effort of the convolution.
+        @return Transformed partitions, without the first one. */
     [[nodiscard]] int numPartitions() const noexcept { return partitions; }
 
 private:
@@ -45,14 +49,23 @@ private:
 class PartitionedConvolver
 {
 public:
-    /** Allocates room for impulse responses up to this length. Longer ones are cut off. */
+    /** Allocates room for impulse responses.
+        @param sampleRate In hertz.
+        @param maxLength  In samples. Longer ones are cut off. */
     void prepare(double sampleRate, int maxLength);
+    /** Forgets all past audio and ends a crossfade. */
     void reset() noexcept;
 
-    /** nullptr means silence. Takes effect at the next partition, or after a crossfade that is still running. */
+    /** Chooses the impulse response. Takes effect at the next partition, or after a crossfade that is still running.
+        @param impulseResponse Must exist until isUsing() returns false for it. nullptr means silence. */
     void setTarget(const PreparedIr* impulseResponse) noexcept { target = impulseResponse; }
+    /** Whether an impulse response is still read.
+        @param impulseResponse Any address.
+        @return True if it is the target, plays now or fades out. */
     [[nodiscard]] bool isUsing(const PreparedIr* impulseResponse) const noexcept;
 
+    /** Convolves one block of any size.
+        @param buffer Changes in place. */
     void process(AudioBuffer& buffer) noexcept;
 
 private:

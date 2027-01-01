@@ -1,5 +1,7 @@
 #include "Amplifiers.h"
 
+#include "gtr/core/ModuleRegistry.h"
+
 namespace gtr
 {
 
@@ -7,8 +9,11 @@ namespace gtr
 
 const ModuleInfo& CleanPreamp::moduleInfo()
 {
-    static const ModuleInfo info{"preamp.american_clean", "American Preamp", ModuleCategory::Preamp, "American Clean/Edge",
-                                 "power.american_clean"};
+    static const ModuleInfo info{.typeId = "preamp.american_clean",
+                                 .name = "American Preamp",
+                                 .category = ModuleCategory::Preamp,
+                                 .ampName = "American Clean/Edge",
+                                 .powerAmp = "power.american_clean"};
     return info;
 }
 
@@ -158,6 +163,12 @@ void CleanPowerAmp::process(AudioBuffer& buffer) noexcept
         buffer.channel(0)[i] *= gain;
         buffer.channel(1)[i] *= gain;
     }
+}
+
+void registerCleanAmp(ModuleRegistry& registry)
+{
+    registry.add<CleanPreamp>();
+    registry.add<CleanPowerAmp>();
 }
 
 } // namespace gtr

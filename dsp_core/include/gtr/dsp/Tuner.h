@@ -20,16 +20,23 @@ namespace gtr
 class Tuner final : public ModuleBase
 {
 public:
+    /** The result of a measurement. */
     struct Reading
     {
         float frequency = 0; ///< 0 means that no clear pitch was found.
         int midiNote = 0;    ///< 69 is the A above middle C.
         float cents = 0;     ///< Deviation from that note, -50 to 50.
 
+        /** Whether there is a clear pitch.
+            @return False for silence and for sounds without a pitch. */
         [[nodiscard]] bool valid() const noexcept { return frequency > 0; }
+        /** The note as text.
+            @return For example "E2", or "-" without a pitch. */
         [[nodiscard]] std::string noteName() const; ///< For example "E2", or "-" without a pitch.
     };
 
+    /** Describes the tuner. It is not in the registry, because it belongs to the engine.
+        @return The same facts for every instance. */
     static const ModuleInfo& moduleInfo();
     Tuner();
 
@@ -37,8 +44,13 @@ public:
     void process(AudioBuffer& buffer) noexcept override;
     void reset() noexcept override;
 
-    /** Any thread. */
+    /** The last measurement.
+        @return See Reading::valid().
+        @par Thread
+        Any. */
     [[nodiscard]] Reading reading() const noexcept;
+    /** Whether the tuner is switched on.
+        @return Value of the parameter "enabled". */
     [[nodiscard]] bool isOn() const noexcept { return enabled.get(); }
 
 private:

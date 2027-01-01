@@ -17,18 +17,21 @@ inline constexpr int kNumOutputBuses = 5;
 /** One module in the graph. */
 struct GraphNode
 {
-    std::string id;    ///< Unique in the graph and stable, because automation and presets refer to it.
-    std::string type;  ///< Type id in the ModuleRegistry.
-    std::string label; ///< Shown to the user. Empty means the name of the module type.
-    bool bypassed = false;
-    ModuleState state;
+    std::string id;        ///< Unique in the graph and stable, because automation and presets refer to it.
+    std::string type;      ///< Type id in the ModuleRegistry.
+    std::string label;     ///< Shown to the user. Empty means the name of the module type.
+    bool bypassed = false; ///< Whether the signal passes the module unchanged.
+    ModuleState state;     ///< Parameters and properties.
 };
 
+/** Leads the signal from one place to another. */
 struct GraphConnection
 {
     std::string from; ///< A node, or AudioGraph::kInput.
     std::string to;   ///< A node, or an output such as AudioGraph::kMainOutput.
 
+    /** Compares both ends.
+        @return True if both are the same. */
     bool operator==(const GraphConnection&) const = default;
 };
 
@@ -43,38 +46,76 @@ struct GraphConnection
 class AudioGraph
 {
 public:
-    static constexpr const char* kInput = "input";
-    static constexpr const char* kMainOutput = "output.main";
+    static constexpr const char* kInput = "input";            ///< Source of the whole graph, the guitar behind the input level.
+    static constexpr const char* kMainOutput = "output.main"; ///< The bus that the host plays.
 
-    /** Index 0 is the main bus. The others are called "output.aux1" to "output.aux4". */
+    /** The id of an output for connections.
+        @param bus 0 is the main bus. The others are called "output.aux1" to "output.aux4".
+        @return Such as kMainOutput. */
     static std::string outputId(int bus);
-    /** Returns -1 if the id is not an output. */
+    /** The opposite of outputId().
+        @param id Any end of a connection.
+        @return The number of the bus, or -1 if the id is not an output. */
     static int outputBus(std::string_view id) noexcept;
 
-    /** Returns the new node, so that its state can be filled in. The reference is valid until the next change. */
+    /** Adds a module without connections.
+        @param id    Must be new in this graph, see validate().
+        @param type  ModuleInfo::typeId.
+        @param label Empty for the name of the module type.
+        @return The new node, so that its state can be filled in. Valid until the next change. */
     GraphNode& addNode(std::string id, std::string type, std::string label = {});
-    /** Also removes the connections of the node. Returns false if it does not exist. */
+    /** Removes a module and its connections. editing::remove() also closes the gap.
+        @param id GraphNode::id.
+        @return False if there is no such node. */
     bool removeNode(std::string_view id);
+    /** Looks up a node.
+        @param id GraphNode::id.
+        @return nullptr if there is no such node. Valid until the next change. */
     [[nodiscard]] GraphNode* find(std::string_view id) noexcept;
+    /** Looks up a node for reading.
+        @param id GraphNode::id.
+        @return nullptr if there is no such node. Valid until the next change. */
     [[nodiscard]] const GraphNode* find(std::string_view id) const noexcept;
 
+    /** Adds a connection without checking it, see validate().
+        @param from A node or kInput.
+        @param to   A node or an output. */
     void connect(std::string from, std::string to);
+    /** Removes a connection.
+        @param from Its source.
+        @param to   Its target.
+        @return False if there is no such connection. */
     bool disconnect(std::string_view from, std::string_view to);
-    /** Connects the ids one after the other, for example {"input", "drive", "amp", "output.main"}. */
+    /** Connects places one after the other.
+        @param ids For example {"input", "drive", "amp", "output.main"}. */
     void connectChain(const std::vector<std::string>& ids);
-    /** Puts a node into an existing connection. Returns false if there is no such connection. */
+    /** Puts a node into an existing connection.
+        @param from Source of the connection.
+        @param to   Target of the connection.
+        @param node Id of a node that is already in the graph.
+        @return False if there is no such connection. */
     bool insertBetween(std::string_view from, std::string_view to, const std::string& node);
 
+    /** All modules. Their order has no influence on the sound.
+        @return In the order in which they were added. */
     [[nodiscard]] const std::vector<GraphNode>& nodes() const noexcept { return nodeList; }
+    /** All modules, for changes of their settings.
+        @return In the order in which they were added. */
     [[nodiscard]] std::vector<GraphNode>& nodes() noexcept { return nodeList; }
+    /** All connections. Their order is the order in which the editor shows parallel paths.
+        @return In the order in which they were added. */
     [[nodiscard]] const std::vector<GraphConnection>& connections() const noexcept { return connectionList; }
+    /** All connections, for changes.
+        @return In the order in which they were added. */
     [[nodiscard]] std::vector<GraphConnection>& connections() noexcept { return connectionList; }
 
-    /** Checks ids, module types and connections, and that there is no feedback loop. */
+    /** Checks ids, module types and connections, and that there is no feedback loop.
+        @param registry Knows the possible types.
+        @return The first problem, as a sentence for the user. */
     [[nodiscard]] Status validate(const ModuleRegistry& registry) const;
 
-    /** Indices of nodes() in an order in which every node comes after its sources. Shorter than nodes() if the graph
-        contains a loop. */
+    /** Sorts the nodes so that every one comes after its sources.
+        @return Indices of nodes(). Fewer than there are nodes if the graph contains a loop. */
     [[nodiscard]] std::vector<int> processingOrder() const;
 
 private:

@@ -1,5 +1,6 @@
 #include "PathStrip.h"
 
+#include "gtr/core/ModuleRegistry.h"
 #include "gtr/dsp/Math.h"
 
 namespace gtr
@@ -50,6 +51,11 @@ void PathStrip::process(AudioBuffer& buffer) noexcept
         l[i] *= left.next();
         r[i] *= right.next();
     }
+}
+
+void registerPathStrip(ModuleRegistry& registry)
+{
+    registry.add<PathStrip>();
 }
 
 } // namespace gtr

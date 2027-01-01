@@ -1,6 +1,6 @@
 #pragma once
 
-#include "MicrophoneModel.h"
+#include "parts/MicrophoneModel.h"
 #include "gtr/core/IAudioModule.h"
 #include "gtr/ir/IRLoader.h"
 #include "gtr/ir/StockCabinets.h"

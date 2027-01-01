@@ -31,14 +31,20 @@ public:
         collectGarbage();
     }
 
-    /** Any thread except the audio thread. */
+    /** Hands over a new object. It replaces one that the audio thread has not collected yet.
+        @param object Belongs to the slot from now on.
+        @par Thread
+        Any except the audio thread. */
     void publish(std::unique_ptr<Object> object)
     {
         delete pending.exchange(object.release(), std::memory_order_acq_rel);
         collectGarbage();
     }
 
-    /** Any thread except the audio thread. */
+    /** Deletes the objects that the audio thread has given back. Call it regularly, for example in
+        IAudioModule::housekeeping().
+        @par Thread
+        Any except the audio thread. */
     void collectGarbage()
     {
         const std::lock_guard lock(collectorMutex); // serializes the collectors, the audio thread never takes it
@@ -47,10 +53,16 @@ public:
             delete object;
     }
 
+    /** Whether an object waits for acquire().
+        @return True from publish() to acquire().
+        @par Thread
+        Any. */
     [[nodiscard]] bool hasPending() const noexcept { return pending.load(std::memory_order_acquire) != nullptr; }
 
-    /** Audio thread: returns the newest object, or nullptr if there is none. The caller owns it until retire().
-        Refuses while the way back is full, so that retire() cannot fail afterwards. */
+    /** Collects the newest object. Refuses while the way back is full, so that retire() cannot fail afterwards.
+        @return nullptr if there is none. Otherwise the caller owns it until retire().
+        @par Thread
+        Audio thread. */
     [[nodiscard]] Object* acquire() noexcept
     {
         if (!hasPending() || retired.isFull())
@@ -58,7 +70,10 @@ public:
         return pending.exchange(nullptr, std::memory_order_acq_rel);
     }
 
-    /** Audio thread: gives an object back that is no longer used. Accepts nullptr. */
+    /** Gives an object back that is no longer used.
+        @param object From acquire(), or nullptr, which does nothing.
+        @par Thread
+        Audio thread. */
     void retire(Object* object) noexcept
     {
         if (object != nullptr)

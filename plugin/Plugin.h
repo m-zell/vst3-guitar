@@ -57,8 +57,11 @@ private:
     void updateEditor();
     void updateTexts();
     void setFromEditor(int slot, double normalized);
+    /** Like setFromEditor(), also for a parameter that has no host slot. */
+    void setParameter(const std::string& address, double normalized);
 
     void askForFile(const std::string& nodeId, const gtr::PropertyInfo& property);
+    void setProperty(const std::string& nodeId, const gtr::PropertyInfo& property, const std::string& value);
     void askForLabel(const iplug::igraphics::IRECT& area, const std::string& nodeId, const std::string& current);
 
     /** The sound that was chosen or saved last, also after changes to it. */

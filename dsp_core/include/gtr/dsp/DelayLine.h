@@ -12,6 +12,8 @@ namespace gtr
 class DelayLine
 {
 public:
+    /** Allocates silence.
+        @param maxDelay The longest delay that will be read, in samples. */
     void prepare(int maxDelay)
     {
         size_t length = 8;
@@ -23,24 +25,34 @@ public:
         writeIndex = 0;
     }
 
+    /** Fills the memory with silence. */
     void reset() noexcept
     {
         for (auto& channel : data)
             std::fill(channel.begin(), channel.end(), 0.0f);
     }
 
+    /** Stores the newest sample.
+        @param channel 0 is left, 1 is right.
+        @param value   The sample. */
     void write(int channel, float value) noexcept { data[size_t(channel)][writeIndex & mask] = value; }
 
     /** Moves on by one sample, after both channels have been written and read. */
     void advance() noexcept { ++writeIndex; }
 
-    /** A delay of 0 is the value written last. */
+    /** Reads an old sample.
+        @param channel 0 is left, 1 is right.
+        @param delay   In samples. 0 is the value written last.
+        @return The sample. */
     [[nodiscard]] float read(int channel, int delay) const noexcept
     {
         return data[size_t(channel)][(writeIndex - size_t(delay)) & mask];
     }
 
-    /** Cubic Hermite interpolation. The delay must be at least 1 sample. */
+    /** Reads between two samples with cubic Hermite interpolation.
+        @param channel 0 is left, 1 is right.
+        @param delay   In samples, at least 1.
+        @return The interpolated value. */
     [[nodiscard]] float read(int channel, float delay) const noexcept
     {
         const auto whole = int(delay);
@@ -61,6 +73,8 @@ private:
 class FixedDelay
 {
 public:
+    /** Allocates silence.
+        @param delayInSamples 0 passes the signal on unchanged. */
     void prepare(int delayInSamples)
     {
         delay = delayInSamples;
@@ -68,10 +82,15 @@ public:
             line.prepare(delay);
     }
 
+    /** Fills the memory with silence. */
     void reset() noexcept { line.reset(); }
+    /** The length of the delay.
+        @return Samples. */
     [[nodiscard]] int samples() const noexcept { return delay; }
 
-    /** Input and output may be the same buffer. */
+    /** Delays one block.
+        @param input  The signal.
+        @param output Receives the delayed signal. May be the same buffer. */
     void process(const AudioBuffer& input, const AudioBuffer& output) noexcept
     {
         if (delay == 0)

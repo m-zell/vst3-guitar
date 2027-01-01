@@ -15,14 +15,18 @@ namespace gtr
 class TubeStage
 {
 public:
+    /** The character of a stage. */
     struct Settings
     {
-        float gain = 1.0f;
-        float bias = 0.0f;
-        double lowCut = 20.0;     ///< Coupling capacitor behind the stage.
-        double highCut = 15000.0; ///< Miller capacitance in front of the stage.
+        float gain = 1.0f;        ///< Gain in front of the saturation.
+        float bias = 0.0f;        ///< Shift of the working point. Higher values are less symmetric.
+        double lowCut = 20.0;     ///< Coupling capacitor behind the stage, in hertz.
+        double highCut = 15000.0; ///< Miller capacitance in front of the stage, in hertz.
     };
 
+    /** Changes the whole stage.
+        @param sampleRate In hertz.
+        @param settings   The new character. */
     void set(double sampleRate, const Settings& settings) noexcept
     {
         gain = settings.gain;
@@ -32,14 +36,21 @@ public:
         rest = shape(bias);
     }
 
+    /** Changes only the gain, cheap enough for every sample.
+        @param newGain See Settings::gain. */
     void setGain(float newGain) noexcept { gain = newGain; }
 
+    /** Forgets all past audio. */
     void reset() noexcept
     {
         input.reset();
         output.reset();
     }
 
+    /** Amplifies one sample. A triode inverts the signal.
+        @param channel 0 is left, 1 is right.
+        @param x       The sample.
+        @return The amplified sample. */
     float process(int channel, float x) noexcept
     {
         const auto driven = gain * input.lowPass(channel, x) + bias;
@@ -57,6 +68,9 @@ private:
 class PowerStage
 {
 public:
+    /** Changes the power supply.
+        @param sampleRate In hertz.
+        @param sagAmount  How far the supply gives way under full load, from 0 (stiff) to below 1. */
     void set(double sampleRate, float sagAmount) noexcept
     {
         sag = sagAmount;
@@ -64,8 +78,13 @@ public:
         release = float(1.0 - std::exp(-1.0 / (0.12 * sampleRate)));
     }
 
+    /** The supply recovers at once. */
     void reset() noexcept { load = {}; }
 
+    /** Amplifies one sample.
+        @param channel 0 is left, 1 is right.
+        @param x       The sample.
+        @return The saturated sample. */
     float process(int channel, float x) noexcept
     {
         auto& current = load[size_t(channel)];

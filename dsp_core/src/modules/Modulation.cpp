@@ -1,5 +1,7 @@
 #include "Modulation.h"
 
+#include "gtr/core/ModuleRegistry.h"
+
 namespace gtr
 {
 
@@ -7,7 +9,7 @@ namespace gtr
 
 const ModuleInfo& Chorus::moduleInfo()
 {
-    static const ModuleInfo info{"effect.chorus", "Chorus", ModuleCategory::Effect};
+    static const ModuleInfo info{"effect.chorus", "Chorus", ModuleCategory::Effect, 50};
     return info;
 }
 
@@ -75,7 +77,7 @@ void Chorus::process(AudioBuffer& buffer) noexcept
 
 const ModuleInfo& Flanger::moduleInfo()
 {
-    static const ModuleInfo info{"effect.flanger", "Flanger", ModuleCategory::Effect};
+    static const ModuleInfo info{"effect.flanger", "Flanger", ModuleCategory::Effect, 60};
     return info;
 }
 
@@ -133,6 +135,12 @@ void Flanger::process(AudioBuffer& buffer) noexcept
         delay.advance();
         lfo.advance();
     }
+}
+
+void registerModulation(ModuleRegistry& registry)
+{
+    registry.add<Chorus>();
+    registry.add<Flanger>();
 }
 
 } // namespace gtr

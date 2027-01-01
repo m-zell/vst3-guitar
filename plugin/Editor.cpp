@@ -236,20 +236,30 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
         graphics->AttachControl(
             new ITextControl(header, fitText(*graphics, subtitleFont, subtitle, header.W()).c_str(), subtitleFont));
 
-    // ---- Files ----
+    // ---- Settings that are not numbers ----
     auto controls = area.GetReducedFromTop(kModuleHeader);
     if (auto* module = engine.module(selectedNode))
         for (const auto& property : module->properties())
         {
-            if (property.kind != gtr::PropertyInfo::Kind::File)
-                continue;
+            const auto isFile = property.kind == gtr::PropertyInfo::Kind::File;
             const auto row = controls.GetFromTop(26);
             controls = controls.GetReducedFromTop(38);
-            const auto file = fileName(module->property(property.id));
-            graphics->AttachControl(new TextButton(row.GetFromLeft(170), "Load " + property.name + "...",
-                                                   [this, id = selectedNode, property] { askForFile(id, property); }));
-            graphics->AttachControl(new ITextControl(row.GetReducedFromLeft(182), file.empty() ? "No file" : file.c_str(),
-                                                     theme::font(14, file.empty() ? theme::faint : theme::text, EAlign::Near)));
+            const auto value = module->property(property.id);
+            const auto shown = value.empty() ? std::string(isFile ? "No file" : "Empty") : isFile ? fileName(value) : value;
+            const auto valueArea = row.GetReducedFromLeft(182);
+            const auto valueFont = theme::font(14, value.empty() ? theme::faint : theme::text, EAlign::Near);
+            graphics->AttachControl(
+                new TextButton(row.GetFromLeft(170), (isFile ? "Load " : "Edit ") + property.name + "...",
+                               [this, id = selectedNode, property, value, isFile, textArea = valueArea.GetFromLeft(400)]
+                               {
+                                   if (isFile)
+                                       askForFile(id, property);
+                                   else
+                                       askForText(textArea, value, [this, id, property](const std::string& text)
+                                                  { setProperty(id, property, text); });
+                               }));
+            graphics->AttachControl(
+                new ITextControl(valueArea, fitText(*graphics, valueFont, shown, valueArea.W()).c_str(), valueFont));
         }
 
     // ---- Parameters ----
@@ -424,16 +434,21 @@ double GuitarPlugin::valueOf(const std::string& address) const
 
 void GuitarPlugin::toggle(const std::string& address)
 {
+    if (const auto* parameter = engine.findParameter(address))
+        setParameter(address, parameter->normalized() >= 0.5 ? 0.0 : 1.0);
+}
+
+void GuitarPlugin::setParameter(const std::string& address, double normalized)
+{
     for (const auto& entry : engine.parameters())
         if (entry.address == address)
         {
-            const auto value = entry.parameter->normalized() >= 0.5 ? 0.0 : 1.0;
             if (entry.slot >= 0)
-                setFromEditor(entry.slot, value);
+                setFromEditor(entry.slot, normalized);
             else
             {
-                entry.parameter->setNormalized(value);
-                layoutOutdated = true; // the switch below the routing has no other way to find out
+                entry.parameter->setNormalized(normalized);
+                layoutOutdated = true; // the control below the routing has no other way to find out
             }
             return;
         }
@@ -562,16 +577,23 @@ void GuitarPlugin::askForFile(const std::string& nodeId, const gtr::PropertyInfo
     GetUI()->PromptForFile(name, folder, EFileAction::Open, property.fileExtensions.c_str(),
                            [this, nodeId, property](const WDL_String& file, const WDL_String&)
                            {
-                               auto* module = engine.module(nodeId);
-                               if (file.GetLength() == 0 || module == nullptr)
-                                   return;
-                               const auto status = module->setProperty(property.id, file.Get());
-                               message = status ? "" : status.error;
-                               layoutOutdated = true;
-
-                               // Play what was just loaded
-                               for (const auto& entry : engine.parameters())
-                                   if (entry.address == nodeId + "/source" && entry.slot >= 0)
-                                       setFromEditor(entry.slot, 1.0);
+                               if (file.GetLength() > 0)
+                                   setProperty(nodeId, property, file.Get());
                            });
+}
+
+void GuitarPlugin::setProperty(const std::string& nodeId, const gtr::PropertyInfo& property, const std::string& value)
+{
+    auto* module = engine.module(nodeId);
+    if (module == nullptr)
+        return;
+    const auto status = module->setProperty(property.id, value);
+    message = status.error;
+    layoutOutdated = true;
+    if (!status || value.empty() || property.activatedBy.empty())
+        return;
+    // Play what was just entered
+    const auto address = nodeId + "/" + property.activatedBy;
+    if (const auto* parameter = engine.findParameter(address))
+        setParameter(address, parameter->info().toNormalized(property.activationValue));
 }

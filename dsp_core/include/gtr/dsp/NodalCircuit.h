@@ -9,15 +9,16 @@
 namespace gtr
 {
 
-/**
-    Solves a small circuit of resistors, capacitors and semiconductor junctions sample by sample.
-
-    The parts are entered like a netlist, build() inverts the network once, and process() then only has to find the
-    currents of the junctions with Newton's method. Capacitors follow the trapezoidal rule. Because their state is a
-    current that does not depend on the resistors, potentiometers can move while the circuit is playing.
-
+/** Solves a small circuit of resistors, capacitors and semiconductor junctions sample by sample.
+    The parts are entered like a netlist, build() inverts the network once, and process() then only has to find the currents
+    of the junctions with Newton's method. Capacitors follow the trapezoidal rule. Because their state is a current that does
+    not depend on the resistors, potentiometers can move while the circuit is playing.
     None of the functions allocates. build() costs a few microseconds, so call it once per block at most.
-*/
+    @tparam NumNodes Nodes besides ground. They are numbered from 0.
+    @tparam NumCapacitors Number of capacitors.
+    @tparam NumInputs Number of voltage sources.
+    @tparam NumJunctions Number of diode junctions. A transistor counts as two.
+    @tparam NumOutputs Number of voltages of interest. */
 template <int NumNodes, int NumCapacitors, int NumInputs, int NumJunctions, int NumOutputs>
 class NodalCircuit
 {
@@ -27,32 +28,35 @@ class NodalCircuit
     using Matrix = std::array<Vector<Columns>, size_t(Rows)>;
 
 public:
-    static constexpr int kGround = -1;
+    static constexpr int kGround = -1; ///< Reference for all voltages.
 
     /** Current of a junction: saturation * (exp(v / slope) - 1), or a pair of them facing each other. */
     struct Junction
     {
-        double saturation = 1e-14;
-        double slope = 0.02585; ///< Emission coefficient times thermal voltage.
-        bool antiparallel = false;
+        double saturation = 1e-14; ///< Saturation current in amperes.
+        double slope = 0.02585;    ///< Emission coefficient times thermal voltage.
+        bool antiparallel = false; ///< Two junctions that face each other.
     };
 
-    /** Forward and reverse current gain and the saturation current. */
+    /** Values of a bipolar transistor. */
     struct Transistor
     {
-        double saturation = 1e-14, forwardGain = 200, reverseGain = 4;
-        bool pnp = false;
+        double saturation = 1e-14; ///< Saturation current in amperes.
+        double forwardGain = 200;  ///< Current gain in normal operation.
+        double reverseGain = 4;    ///< Current gain with collector and emitter exchanged.
+        bool pnp = false;          ///< Otherwise npn.
     };
 
     /** Everything that changes from sample to sample. */
     struct State
     {
-        Vector<NumCapacitors> capacitor{};
-        Vector<NumJunctions> junction{};
-        Vector<NumOutputs> output{};
+        Vector<NumCapacitors> capacitor{}; ///< History of the capacitors.
+        Vector<NumJunctions> junction{};   ///< Voltages of the junctions, where the next search starts.
+        Vector<NumOutputs> output{};       ///< Results of the last sample in volts.
     };
 
-    /** Starts a new netlist. A sample rate of 0 opens all capacitors, which gives the operating point. */
+    /** Starts a new netlist.
+        @param newSampleRate In hertz. 0 opens all capacitors, which gives the operating point. */
     void begin(double newSampleRate) noexcept
     {
         *this = {};
@@ -61,15 +65,27 @@ public:
             network[node][node] = 1e-12; // keeps nodes that only capacitors hold from floating
     }
 
+    /** Adds a resistor.
+        @param a    A node, or kGround.
+        @param b    A node, or kGround.
+        @param ohms Above 0. */
     void resistor(int a, int b, double ohms) noexcept { conductance(a, b, 1.0 / ohms); }
 
-    /** Resistor from a node to the output of an ideal follower, whose input is the node `follows`. */
+    /** Adds a resistor from a node to the output of an ideal follower.
+        @param node    One end of the resistor.
+        @param follows Input of the follower.
+        @param ohms    Above 0. */
     void resistorToFollower(int node, int follows, double ohms) noexcept
     {
         network[size_t(node)][size_t(node)] += 1.0 / ohms;
         network[size_t(node)][size_t(follows)] -= 1.0 / ohms;
     }
 
+    /** Adds a capacitor.
+        @param index  From 0 to NumCapacitors - 1, each one once.
+        @param a      A node, or kGround.
+        @param b      A node, or kGround.
+        @param farads Above 0. */
     void capacitor(int index, int a, int b, double farads) noexcept
     {
         const auto g = 2.0 * farads * rate;
@@ -80,13 +96,21 @@ public:
         probe(capacitorProbe[size_t(index)], a, b);
     }
 
-    /** Voltage source behind a resistor. */
+    /** Adds a voltage source behind a resistor.
+        @param index Position in the inputs of process().
+        @param node  Where the resistor ends.
+        @param ohms  Above 0. */
     void input(int index, int node, double ohms) noexcept
     {
         conductance(node, kGround, 1.0 / ohms);
         inputInjection[size_t(node)][size_t(index)] += 1.0 / ohms;
     }
 
+    /** Adds a diode.
+        @param index   From 0 to NumJunctions - 1, each one once.
+        @param anode   A node, or kGround.
+        @param cathode A node, or kGround.
+        @param type    Its values. */
     void junction(int index, int anode, int cathode, const Junction& type) noexcept
     {
         junctions[size_t(index)] = type;
@@ -95,7 +119,12 @@ public:
         inject(junctionInjection, cathode, index, 1.0);
     }
 
-    /** Ebers-Moll model. Takes the junctions `index` and `index + 1`. */
+    /** Adds a transistor after the Ebers-Moll model.
+        @param index     Takes the junctions `index` and `index + 1`.
+        @param collector A node, or kGround.
+        @param base      A node, or kGround.
+        @param emitter   A node, or kGround.
+        @param type      Its values. */
     void transistor(int index, int collector, int base, int emitter, const Transistor& type) noexcept
     {
         const auto sign = type.pnp ? -1.0 : 1.0;
@@ -112,9 +141,13 @@ public:
         add(index + 1, collector, emitter, type.reverseGain);
     }
 
-    /** Voltage between two nodes that process() makes available in State::output. */
+    /** Makes the voltage between two nodes available in State::output.
+        @param index Position in State::output.
+        @param a     A node, or kGround.
+        @param b     A node, or kGround. */
     void output(int index, int a, int b = kGround) noexcept { probe(outputProbe[size_t(index)], a, b); }
 
+    /** Finishes the netlist. Necessary after every change and before process(). */
     void build() noexcept
     {
         const auto inverse = invert(network);
@@ -130,7 +163,10 @@ public:
         connect(outputProbe, outputInput, outputCapacitor, outputJunction);
     }
 
-    /** Calculates the next sample. `inputs` holds the voltages of all sources. */
+    /** Calculates the next sample.
+        @param state         Moves on by one sample and receives the outputs.
+        @param inputs        The voltages of all sources.
+        @param maxIterations Limits the time for a sample that is hard to solve. */
     void process(State& state, const Vector<NumInputs>& inputs, int maxIterations = 24) const noexcept
     {
         const auto currents = solveJunctions(state, inputs, maxIterations);
@@ -146,20 +182,28 @@ public:
         state.capacitor = next;
     }
 
-    /** The outputs without the junctions and without moving on. Lets the caller close a loop around the circuit. */
+    /** An output without the junctions and without moving on. Lets the caller close a loop around the circuit.
+        @param index  Position in State::output.
+        @param state  The state before this sample.
+        @param inputs The voltages of all sources.
+        @return Voltage. */
     [[nodiscard]] double openOutput(int index, const State& state, const Vector<NumInputs>& inputs) const noexcept
     {
         return dot(outputInput[size_t(index)], inputs) + dot(outputCapacitor[size_t(index)], state.capacitor);
     }
+    /** How strongly a source acts on an output within the same sample.
+        @param index      Position in State::output.
+        @param inputIndex Position in the inputs of process().
+        @return Volt per volt. */
     [[nodiscard]] double outputPerInput(int index, int inputIndex) const noexcept
     {
         return outputInput[size_t(index)][size_t(inputIndex)];
     }
 
-    /**
-        The state after the circuit has been switched on for a long time. `resting` is the same netlist, built with a
-        sample rate of 0.
-    */
+    /** The state after the circuit has been switched on for a long time.
+        @param resting The same netlist, built with a sample rate of 0.
+        @param inputs  The constant voltages of all sources.
+        @return Start for process() without a thump. */
     [[nodiscard]] State restingState(const NodalCircuit& resting, const Vector<NumInputs>& inputs) const noexcept
     {
         State state;
