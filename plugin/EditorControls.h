@@ -11,13 +11,40 @@
 std::string fitText(iplug::igraphics::IGraphics& graphics, const iplug::igraphics::IText& font, const std::string& text,
                     float width);
 
-/** A flat button that calls a function when it is released. */
+/** The name of the plugin as a drawing. */
+class Logo final : public iplug::igraphics::IControl
+{
+public:
+    explicit Logo(const iplug::igraphics::IRECT& bounds) : IControl(bounds) { mIgnoreMouse = true; }
+
+    void Draw(iplug::igraphics::IGraphics& graphics) override;
+};
+
+/** The background of the selected module, with a mark in the colour of its category. */
+class ModulePanel final : public iplug::igraphics::IControl
+{
+public:
+    ModulePanel(const iplug::igraphics::IRECT& bounds, float heightOfHeader, const iplug::igraphics::IColor& markColor)
+        : IControl(bounds), headerHeight(heightOfHeader), color(markColor)
+    {
+        mIgnoreMouse = true;
+    }
+
+    void Draw(iplug::igraphics::IGraphics& graphics) override;
+
+private:
+    const float headerHeight;
+    const iplug::igraphics::IColor color;
+};
+
+/** A button that calls a function when it is released. */
 class TextButton final : public iplug::igraphics::IControl
 {
 public:
-    /** With a caption the label moves to the left and the caption stands on the right in a quieter colour. */
+    /** A lamp shows whether the button is lit. The label then moves to the left and the caption stands on the right in a
+        quieter colour. */
     TextButton(const iplug::igraphics::IRECT& bounds, std::string label, std::function<void()> action, bool lit = false,
-               bool enabled = true, std::string caption = {});
+               bool enabled = true, std::string caption = {}, bool hasLamp = false);
 
     void Draw(iplug::igraphics::IGraphics& graphics) override;
     void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
@@ -26,7 +53,7 @@ public:
 private:
     const std::string label, caption;
     const std::function<void()> action;
-    const bool lit, enabled;
+    const bool lit, enabled, withLamp;
     bool pressed = false;
 };
 
@@ -123,7 +150,7 @@ private:
 };
 
 /** What the meter of the main output shows. Survives the window, so that no overload goes unnoticed. */
-struct OutputLevels
+struct MeterLevels
 {
     static constexpr float kFloor = -60;
 
@@ -138,21 +165,21 @@ struct OutputLevels
         highest = kFloor;
         clipped = false;
     }
-    bool operator==(const OutputLevels&) const = default;
+    bool operator==(const MeterLevels&) const = default;
 };
 
 /** Two bars, the highest level and a clip warning that stays until a click resets it. */
 class LevelMeter final : public iplug::igraphics::IControl
 {
 public:
-    LevelMeter(const iplug::igraphics::IRECT& bounds, const OutputLevels& current, std::function<void()> reset);
+    LevelMeter(const iplug::igraphics::IRECT& bounds, const MeterLevels& current, std::function<void()> reset);
 
-    void show(const OutputLevels& newLevels);
+    void show(const MeterLevels& newLevels);
     void Draw(iplug::igraphics::IGraphics& graphics) override;
     void OnMouseDown(float x, float y, const iplug::igraphics::IMouseMod& mod) override;
 
 private:
-    OutputLevels levels;
+    MeterLevels levels;
     const std::function<void()> onReset;
 };
 

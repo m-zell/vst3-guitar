@@ -22,11 +22,13 @@ The choice can be reversed. `plugin/` is the only folder that knows iPlug2, and 
  plugin/  Plugin.cpp   host parameters, state, latency, buses
           Editor.cpp   window, controls built from the module descriptions, undo
           RoutingView  the signal flow, drawn and edited with the mouse
+          Presets.cpp  choosing and saving sounds, PresetControls shows them
+          Drawing      logo, shadows, lamps; the colours are in Theme.h
           │
           │  gtr::Engine
  ─────────┼──────────────────────────────────────────────────────
  dsp_core/│            C++20 and nlohmann/json, nothing else
-          ├─ Tuner, MasterOutput
+          ├─ Tuner, InputLevel, MasterOutput
           ├─ AudioGraph ──► GraphProcessor ──► IAudioModule ...
           ├─ HostParameterMap, Preset
           └─ IRLoader
@@ -46,12 +48,12 @@ The modules in `dsp_core/src/modules` have no public headers. The rest of the co
 
 ```text
                                                           effects loop
-input ─► Tuner ─► Gate ─► Overdrive ─► Distortion ─┬─► Preamp A ─► Chorus ─► Flanger ─► Power A ─► Cabinet A ─► Path A ─┬─► output.main
+Tuner ─► Level ─► Gate ─► Overdrive ─► Distortion ─┬─► Preamp A ─► Chorus ─► Flanger ─► Power A ─► Cabinet A ─► Path A ─┬─► output.main
                   (default rig)                    ├─► Preamp B ─► Gate B ────────────► Power B ─► Cabinet B ─► Path B ─┤
                                                    └─► Direct path (muted) ─────────────────────────────────────────────┘
 ```
 
-The tuner is part of the engine and not of the graph, so nothing can be placed in front of it. Everything after it is an `AudioGraph`: nodes and connections without loops. Behind `output.main` the engine applies the **master level** and measures the peaks for the meter. Like the tuner this is not part of the graph: it cannot be removed, and templates and *Undo* leave it alone. The auxiliary outputs do not pass through it.
+The tuner and the **input level** are part of the engine and not of the graph, so nothing can be placed in front of them. The input level adapts the plugin to the guitar and the audio interface: everything in the graph, also a send of the dry guitar, gets the changed level. Templates, *Undo* and preset files loaded in the editor leave it alone, while projects save it. Everything after it is an `AudioGraph`: nodes and connections without loops. Behind `output.main` the engine applies the **master level** and measures the peaks for the meter. Like the tuner this is not part of the graph: it cannot be removed, and templates and *Undo* leave it alone. The auxiliary outputs do not pass through it.
 
 - **Splitting** is a node with several outgoing connections, **summing** a node or output with several incoming ones.
 - **Level, pan, phase invert and mute** of a path are a normal module, `utility.path`.
@@ -65,9 +67,9 @@ An amp is two modules, a preamp and a power amp. The **effects loop is the conne
 
 ### Modules that listen to the guitar
 
-Before every block the player calls `IAudioModule::listen()` of each module with the input of the graph. The noise gate uses it: wherever it sits, the clean guitar opens and closes it. Behind a high-gain preamp the noise is almost as loud as the notes, so a gate that listened to its own signal could not tell them apart. The guitar is not delayed for this, so a gate behind other modules opens slightly before the note arrives.
+Before every block the player calls `IAudioModule::listen()` of each module with the guitar in front of the input level. A gate therefore keeps its threshold when the input level changes. The noise gate uses it: wherever it sits, the clean guitar opens and closes it. Behind a high-gain preamp the noise is almost as loud as the notes, so a gate that listened to its own signal could not tell them apart. The guitar is not delayed for this, so a gate behind other modules opens slightly before the note arrives.
 
-Every signal is stereo and in 32-bit float. A mono input feeds both sides.
+Every signal is stereo and in 32-bit float. A mono input feeds both sides. The engine replaces NaN and infinity at its input by silence, because filters would keep them forever.
 
 ### Editing the graph
 
@@ -89,7 +91,7 @@ The audio thread **never allocates, locks, waits or touches files**. `tests/Real
 |---|---|
 | Parameter values | One atomic float each. Modules read it at the start of a block and smooth it. |
 | New settings for the same graph | Only the parameter values above change. |
-| A new graph | `Engine` builds a complete plan and publishes a pointer in a `RealtimeSlot`. The audio thread fades out for 4 ms, switches and fades in. |
+| A new graph | `Engine` builds a complete plan and publishes a pointer in a `RealtimeSlot`. The audio thread fades out for 4 ms, switches, waits in silence for the latency of the new plan (usually 2 ms) until its delays are filled, and fades in. |
 | An impulse response | The same slot in the cabinet. Old and new convolver are crossfaded for 20 ms. |
 | Replaced objects | Come back through a queue. `housekeeping()` deletes them on the main thread. |
 
@@ -116,7 +118,7 @@ A module describes each parameter once: id, label, unit, range and scale. Host, 
 Hosts expect a list of parameters that never changes, while the graph can. `HostParameterMap` therefore offers 160 fixed slots:
 
 - The first 95 belong to the tuner and the **default rig**. They have real names and ranges and never move.
-- The last one is the master level. There it stays, however many parameters the default rig gets.
+- The last one is the master level, the one in front of it the input level, and before these come the controls that the modules of the default rig got later (slots 151 to 158, from the noise gates, listed in `parametersAddedLater()`). There they stay, however many parameters the default rig gets.
 - The others are called "Slot 96" and so on. Modules that a preset adds take them. Their display text comes from the module behind them.
 - Presets and projects save the assignment. The slot of a removed module stays reserved until no unused slot is left.
 
@@ -126,17 +128,23 @@ Automation takes effect at the start of a host block, not at the exact sample.
 
 `Preset` converts the graph, all parameter values, properties such as the path of an impulse response, and the slot assignment to JSON. The state that the host saves with a project is the same text. Unknown parameters are ignored and missing ones get their defaults, so older and newer versions can exchange files. An impulse response that cannot be found is reported in the editor and the rest of the preset still loads.
 
+### Preset library
+
+`PresetLibrary` manages the presets of the user: one file each in a folder that all projects share, named like the preset. Nothing else has to be kept in step, and files can be added and removed outside of the plugin. Files are written completely before they replace the old one. The favorites are in `favorites.json` next to the folder and refer to sounds as `builtin:black_anvil` or `user:My Rig`.
+
+Choosing a preset goes through `Engine::setGraph()` like a template, so tuner, master level and the host slots of the remaining modules stay, and it can be undone. Loading a project uses `Engine::loadPreset()` and replaces everything. To mark a sound as edited, the plugin compares the rig with a copy from the moment it was chosen or saved. The project stores the name and this mark (`name`, `modified`), but never depends on the file.
+
 ### Templates
 
 `rigTemplates()` contains the sounds that are built into the plugin. Each one is the default rig with other settings, never with another routing. `Engine::setGraph()` notices that and keeps the current plan, so the modules glide to their new values and the two amps crossfade in their path strips. There is no gap, the latency stays the same and automation keeps its slots. Both amps therefore always run. Coming from a rig with another routing, the change uses the short fade of a new graph.
 
-A project remembers which template was chosen last (`template` in the JSON), but only for the display. To add one, extend `RigTemplates.cpp`. `tests/TemplateTests.cpp` compares the loudness and switches between all pairs in the middle of a chord.
+A project remembers which template was chosen last (`template` in the JSON), but only for the display. To add one, extend `RigTemplates.cpp`. The list in the editor scrolls, so there is no limit. `tests/TemplateTests.cpp` compares the loudness and switches between all pairs in the middle of a chord.
 
 ## Sound modules
 
 | Module | Method |
 |---|---|
-| Noise Gate | Level of the clean guitar with 6 dB hysteresis and hold, opens linearly within the attack time, closes evenly in decibels |
+| Noise Gate | Level of the clean guitar between 120 Hz and 4 kHz with hysteresis and hold. With mute detection it also closes when the level drops by 24 dB (adjustable) below the recent playing, which means that the strings were damped. The recent level is a peak that falls by 20 dB within the mute memory. The gate opens linearly within the attack time, closes evenly in decibels |
 | Overdrive | Clipping beside the clean signal, with gain and filters from the component values of the classic circuit |
 | Heavy Distortion | Two clipping stages with a tight control in front and a three-band equaliser |
 | Swedish Chainsaw | Nodal simulation of the complete pedal circuit, compared with ngspice, see [docs/CHAINSAW.md](docs/CHAINSAW.md) |
@@ -147,7 +155,7 @@ A project remembers which template was chosen last (`template` in the JSON), but
 
 The tone stack is compared with a nodal analysis of its circuit in the tests. The stock cabinets are synthetic. They follow the typical resonances and roll-off of each size and contain no recorded data.
 
-Impulse responses are cut to 0.2 seconds, resampled to the project and normalised to equal energy. Only the left channel of a stereo file is used.
+Impulse responses are cut to 0.2 seconds, resampled to the project and normalised to equal energy, independent of the sample rate. Only the left channel of a stereo file is used.
 
 ## Registration
 

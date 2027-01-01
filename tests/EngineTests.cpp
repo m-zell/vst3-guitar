@@ -2,8 +2,11 @@
 #include "TestHelpers.h"
 #include "doctest.h"
 #include "gtr/Engine.h"
+#include "gtr/dsp/Filters.h"
 #include "gtr/ir/StockCabinets.h"
 #include "gtr/ir/WavFile.h"
+#include "gtr/dsp/Math.h"
+#include "gtr/state/RigTemplates.h"
 
 #include <atomic>
 #include <chrono>
@@ -82,6 +85,35 @@ TEST_CASE("the gate in the effects loop follows the guitar and not the distorted
     for (size_t i = 24200; i < 48000; ++i)
         difference = std::max(difference, std::abs(gated[i] - open[i]));
     CHECK(difference < 0.02f * peak(open));
+}
+
+TEST_CASE("the input level does not change when a gate opens and closes")
+{
+    // Noise below the threshold, which 12 dB more would lift above it, and a note in the middle
+    auto input = noise(1e-3f, 96000);
+    const auto note = pluck(110, 48000, 24000);
+    for (size_t i = 0; i < note.size(); ++i)
+        input[24000 + i] += note[i];
+
+    AudioGraph graph;
+    graph.addNode("gate", "effect.noise_gate").state.parameters["threshold"] = -50;
+    graph.connectChain({"input", "gate", "output.main"});
+    const auto playAt = [&](double level)
+    {
+        Engine engine(builtinRegistry());
+        REQUIRE(engine.setGraph(graph));
+        engine.findParameter("input/level")->setValue(level);
+        engine.prepare(48000);
+        return play(engine, input);
+    };
+    const auto normal = playAt(0), louder = playAt(12);
+    const auto gain = decibelsToGain(12);
+    float difference = 0;
+    for (size_t i = 0; i < normal.size(); ++i)
+        difference = std::max(difference, std::abs(louder[i] - gain * normal[i]));
+    CHECK(difference < 1e-5f);
+    CHECK(peak(normal) > 0.1f);
+    CHECK(toDb(peak({louder.begin(), louder.begin() + 24000})) < -100);
 }
 
 TEST_CASE("the output does not depend on the block size or the sample type")
@@ -191,10 +223,10 @@ TEST_CASE("an impulse response from a file replaces the stock cabinet and surviv
     graph.connectChain({"input", "cab", "output.main"});
     REQUIRE(engine.setGraph(graph));
 
-    const auto input = noise(0.5f, 4800);
     for (const auto rate : {48000.0, 96000.0, 48000.0})
     {
         engine.prepare(rate);
+        const auto input = sine(1000, 0.5, rate, 4800); // noise would reach above the range of the file at 96 kHz
         CHECK(engine.module("cab")->status().empty());
         const auto output = play(engine, input);
         CHECK(rms(output, 480) == doctest::Approx(rms(input, 480)).epsilon(0.05));
@@ -207,7 +239,7 @@ TEST_CASE("an impulse response from a file replaces the stock cabinet and surviv
     Engine other(registry);
     REQUIRE(other.setGraph(graph));
     other.prepare(48000);
-    CHECK(rms(play(other, input)) > 0.01);
+    CHECK(rms(play(other, sine(1000, 0.5, 48000, 4800))) > 0.01);
     CHECK(other.module("cab")->status().find("exist.wav") != std::string::npos);
     CHECK(other.graph().nodes()[0].state.properties.at("ir_file") == "/does/not/exist.wav");
 }
@@ -287,6 +319,53 @@ TEST_CASE("changing the graph while playing neither clicks nor interrupts module
     CHECK(peak(output, 7200) == doctest::Approx(0.25f).epsilon(0.01));
 }
 
+TEST_CASE("a new module with latency does not click")
+{
+    const auto highPassed = [](Signal signal)
+    {
+        Biquad filters[3];
+        for (auto& filter : filters)
+        {
+            filter.set(BiquadCoefficients::highPass(48000, 7000));
+            for (auto& sample : signal)
+                sample = filter.process(0, sample);
+        }
+        return signal;
+    };
+    Engine engine(builtinRegistry());
+    AudioGraph graph;
+    graph.addNode("a", "utility.path");
+    graph.connectChain({"input", "a", "output.main"});
+    REQUIRE(engine.setGraph(graph));
+    engine.prepare(48000);
+
+    const auto input = sine(220, 0.3, 48000, 24000);
+    auto output = play(engine, {input.begin(), input.begin() + 12000});
+    graph.addNode("b", "power.american_clean");
+    REQUIRE(graph.insertBetween("a", "output.main", "b"));
+    REQUIRE(engine.setGraph(graph));
+    const auto rest = play(engine, {input.begin() + 12000, input.end()});
+    output.insert(output.end(), rest.begin(), rest.end());
+    CHECK(toDb(peak(highPassed(output), 2400) / 0.3) < -50);
+}
+
+TEST_CASE("a broken input sample is not heard for longer than the sound of a click")
+{
+    for (const auto broken : {std::nanf(""), INFINITY, -INFINITY, 1e30f})
+    {
+        CAPTURE(broken);
+        Engine engine(builtinRegistry());
+        engine.prepare(48000);
+        auto input = pluck(110, 48000, 48000);
+        const auto expected = play(engine, input);
+        engine.reset();
+        input[4800] = broken;
+        const auto output = play(engine, input);
+        CHECK(std::all_of(output.begin(), output.end(), [](float sample) { return std::isfinite(sample); }));
+        CHECK(rms(output, 36000) == doctest::Approx(rms(expected, 36000)).epsilon(0.05));
+    }
+}
+
 TEST_CASE("host values arrive while playing and while stopped")
 {
     Engine engine(builtinRegistry());
@@ -362,6 +441,42 @@ TEST_CASE("the master level changes the main output alone, without clicks, and r
     CHECK(largestStep < 0.008f); // the sine itself moves by 0.0065
 }
 
+TEST_CASE("the input level works like a louder guitar and leaves templates and older presets alone")
+{
+    const auto input = pluck(110, 48000, 24000);
+    auto louder = input;
+    for (auto& sample : louder)
+        sample *= decibelsToGain(12);
+
+    Engine raised(builtinRegistry()), reference(builtinRegistry());
+    raised.findParameter("input/level")->setValue(12);
+    raised.prepare(48000);
+    reference.prepare(48000);
+    const auto output = play(raised, input), expected = play(reference, louder);
+    float difference = 0;
+    for (size_t i = 0; i < output.size(); ++i)
+        difference = std::max(difference, std::abs(output[i] - expected[i]));
+    CHECK(difference < 1e-5f);
+    CHECK(raised.takeInputPeaks()[0] == doctest::Approx(peak(louder)));
+
+    REQUIRE(raised.setGraph(rigTemplates().back().graph));
+    CHECK(raised.findParameter("input/level")->value() == 12);
+
+    Preset saved;
+    REQUIRE(presetFromJson(presetToJson(raised.savePreset()), saved));
+    REQUIRE(reference.loadPreset(saved));
+    CHECK(reference.findParameter("input/level")->value() == 12);
+    saved.input = {}; // written before it existed
+    REQUIRE(reference.loadPreset(saved));
+    CHECK(reference.findParameter("input/level")->value() == 0);
+
+    CHECK(reference.isPinned(Engine::kInputLevelSlot));
+    CHECK(Engine::kInputLevelSlot == 158);
+    reference.setHostValue(Engine::kInputLevelSlot, 1.0);
+    play(reference, Signal(64, 0.0f));
+    CHECK(reference.findParameter("input/level")->value() == 24);
+}
+
 TEST_CASE("the master level has a host parameter of its own and older presets play at 0 dB")
 {
     Engine engine(builtinRegistry());
@@ -375,7 +490,7 @@ TEST_CASE("the master level has a host parameter of its own and older presets pl
     CHECK(Engine::kOutputLevelSlot == 159);
     CHECK(slotOf("output.main/level") == 159);
     CHECK(engine.isPinned(159));
-    CHECK_FALSE(engine.isPinned(158));
+    CHECK_FALSE(engine.isPinned(149));
 
     // Written before the master output existed, with a module in the last slot
     auto old = engine.savePreset();
@@ -444,6 +559,40 @@ TEST_CASE("audio, main thread and loader work at the same time")
     done = true;
     audio.join();
     CHECK(finite);
+}
+
+TEST_CASE("controls that the default rig got later do not move the host slots of the others")
+{
+    Engine engine(builtinRegistry());
+    const auto slotOf = [](const Engine& target, const std::string& address)
+    {
+        for (const auto& entry : target.parameters())
+            if (entry.address == address)
+                return entry.slot;
+        return -1;
+    };
+    CHECK(slotOf(engine, "gate/bypass") == 83);
+    CHECK(slotOf(engine, "gate/reduction") == 88);
+    CHECK(slotOf(engine, "gate_b/reduction") == 94);
+    CHECK_FALSE(engine.isPinned(95));
+    CHECK_FALSE(engine.isPinned(149));
+    for (const auto& [address, slot] : {std::pair{"gate/hysteresis", 157}, std::pair{"gate/mute_detection", 156},
+                                        std::pair{"gate_b/hysteresis", 153}, std::pair{"gate_b/mute_memory", 150}})
+    {
+        CHECK(slotOf(engine, address) == slot);
+        CHECK(engine.isPinned(slot));
+    }
+
+    // Also for modules that were added to the rig, before and after a project is loaded
+    auto graph = engine.graph();
+    graph.addNode("extra", "effect.chorus");
+    CHECK(graph.insertBetween("cab_a", "path_a", "extra"));
+    REQUIRE(engine.setGraph(graph));
+    CHECK(slotOf(engine, "extra/bypass") == 95);
+    Engine other(builtinRegistry());
+    REQUIRE(other.loadPreset(engine.savePreset()));
+    CHECK(slotOf(other, "extra/bypass") == 95);
+    CHECK(slotOf(other, "gate_b/mute_memory") == 150);
 }
 
 TEST_SUITE_END();

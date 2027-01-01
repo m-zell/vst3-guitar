@@ -1,8 +1,9 @@
-// Everything that Windows needs inside of the plugin: the font and the properties of the file
+// Everything that Windows needs inside of the plugin: the fonts and the properties of the file
 #include <winver.h>
 #include "../config.h"
 
 ROBOTO_FN TTF ROBOTO_FN
+ROBOTO_MEDIUM_FN TTF ROBOTO_MEDIUM_FN
 
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION 0,1,0,0

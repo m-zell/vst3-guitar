@@ -140,13 +140,14 @@ void ExecutionPlan::gather(std::vector<Source>& sources, const AudioBuffer& inpu
     }
 }
 
-void ExecutionPlan::process(const AudioBuffer& input, const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept
+void ExecutionPlan::process(const AudioBuffer& input, const AudioBuffer& guitar,
+                            const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept
 {
     for (auto& step : steps)
     {
         auto buffer = step.storage.view(input.numFrames());
         gather(step.sources, input, buffer);
-        step.node->process(buffer, input);
+        step.node->process(buffer, guitar);
     }
     for (size_t bus = 0; bus < outputs.size(); ++bus)
         gather(outputSources[bus], input, outputs[bus]);
@@ -175,6 +176,7 @@ GraphProcessor::~GraphProcessor()
 void GraphProcessor::prepare(double sampleRate)
 {
     takeOver();
+    settling = 0;
     fade.prepare(sampleRate, 0.004);
     fade.setTarget(1);
 }
@@ -185,16 +187,22 @@ void GraphProcessor::takeOver() noexcept
         slot.retire(std::exchange(plan, fresh));
 }
 
-void GraphProcessor::process(const AudioBuffer& input, const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept
+void GraphProcessor::process(const AudioBuffer& input, const AudioBuffer& guitar,
+                             const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept
 {
     if (slot.hasPending())
     {
         if (plan != nullptr)
             fade.setTarget(0);
-        if (plan == nullptr || (!fade.isMoving() && fade.value() == 0.0f))
+        if (plan == nullptr)
             takeOver();
+        else if (!fade.isMoving() && fade.value() == 0.0f)
+        {
+            takeOver();
+            settling = plan->latencySamples(); // until its delays are filled, some paths are missing
+        }
     }
-    if (!slot.hasPending())
+    if (!slot.hasPending() && settling <= 0)
         fade.setTarget(1);
 
     if (plan == nullptr)
@@ -203,7 +211,8 @@ void GraphProcessor::process(const AudioBuffer& input, const std::array<AudioBuf
             output.clear();
         return;
     }
-    plan->process(input, outputs);
+    plan->process(input, guitar, outputs);
+    settling = std::max(0, settling - input.numFrames());
     if (!fade.isMoving() && fade.value() == 1.0f)
         return;
     for (int i = 0; i < input.numFrames(); ++i)

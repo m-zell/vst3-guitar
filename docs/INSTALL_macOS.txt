@@ -7,4 +7,5 @@ ZAT AMP SIM (Zell Audio Tech Amp Simulation) for macOS 13 or later, Apple and In
 3. The plugin is not notarised by Apple. To let macOS load it, run this once in Terminal:
        xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/ZATAmpSim.vst3 ~/Library/Audio/Plug-Ins/Components/ZATAmpSim.component
 4. Let your host scan for new plugins and put ZAT Amp Sim on an audio track with a dry guitar.
-5. The folder "presets" contains rigs for the button "Load Preset".
+5. The folder "presets" contains more sounds. Click the name
+   of the preset at the top of the window, then "Import File...".

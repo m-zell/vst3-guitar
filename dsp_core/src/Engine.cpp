@@ -3,6 +3,7 @@
 #include "gtr/core/ScopedNoDenormals.h"
 
 #include <algorithm>
+#include <cmath>
 #include <exception>
 
 namespace gtr
@@ -11,6 +12,7 @@ namespace gtr
 Engine::Engine(const ModuleRegistry& moduleRegistry) : registry(moduleRegistry)
 {
     inputStorage.resize(kEngineBlockSize);
+    leveledStorage.resize(kEngineBlockSize);
     for (auto& storage : outputStorage)
         storage.resize(kEngineBlockSize);
     if (!loadPreset(makeDefaultPreset()))
@@ -23,6 +25,7 @@ void Engine::prepare(double newSampleRate)
     if (newSampleRate == sampleRate)
         return reset();
     sampleRate = newSampleRate;
+    input.prepare(sampleRate, kEngineBlockSize);
     tuner.prepare(sampleRate, kEngineBlockSize);
     output.prepare(sampleRate, kEngineBlockSize);
     for (const auto& node : nodes)
@@ -35,6 +38,18 @@ void Engine::prepare(double newSampleRate)
 
 // ================= Audio thread =================
 
+namespace
+{
+
+/** One broken value from another plugin would stay in the filters forever and silence the rig until the next reset. */
+float repaired(float sample) noexcept
+{
+    constexpr float highest = 100.0f; // 40 dB above full scale, no guitar gets there
+    return std::isfinite(sample) ? std::clamp(sample, -highest, highest) : 0.0f;
+}
+
+} // namespace
+
 template <typename Sample>
 void Engine::process(const Sample* const* inputs, int numInputs, Sample* const* outputs, int numOutputs, int numFrames) noexcept
 {
@@ -45,20 +60,23 @@ void Engine::process(const Sample* const* inputs, int numInputs, Sample* const* 
     for (int start = 0; start < numFrames; start += kEngineBlockSize)
     {
         const auto frames = std::min(kEngineBlockSize, numFrames - start);
-        auto input = inputStorage.view(frames);
+        auto guitar = inputStorage.view(frames);
         for (int channel = 0; channel < kNumChannels; ++channel)
         {
             const auto* source = numInputs > 0 ? inputs[std::min(channel, numInputs - 1)] : nullptr;
             for (int i = 0; i < frames; ++i)
-                input.channel(channel)[i] = source != nullptr ? float(source[start + i]) : 0.0f;
+                guitar.channel(channel)[i] = source != nullptr ? repaired(float(source[start + i])) : 0.0f;
         }
 
-        tuner.process(input);
+        tuner.process(guitar);
+        auto leveled = leveledStorage.view(frames);
+        leveled.copyFrom(guitar);
+        input.process(leveled);
 
         std::array<AudioBuffer, size_t(kNumOutputBuses)> buses;
         for (size_t bus = 0; bus < buses.size(); ++bus)
             buses[bus] = outputStorage[bus].view(frames);
-        processor.process(input, buses);
+        processor.process(leveled, guitar, buses);
         output.process(buses[0]);
 
         for (int channel = 0; channel < numOutputs; ++channel)
@@ -79,6 +97,7 @@ template void Engine::process(const double* const*, int, double* const*, int, in
 
 void Engine::reset() noexcept
 {
+    input.reset();
     tuner.reset();
     output.reset();
     processor.reset();
@@ -117,6 +136,7 @@ Status Engine::loadPreset(const Preset& preset)
     auto status = install(preset.graph, std::move(map));
     if (status)
     {
+        (void)input.loadState(preset.input);
         (void)tuner.loadState(preset.tuner);
         (void)output.loadState(preset.output);
     }
@@ -207,6 +227,8 @@ void Engine::rebuildEntries(HostParameterMap& map)
     auto slots = map.assign(addresses);
     addAll(kOutputId, output.info().name, output.parameters());
     slots.push_back(kOutputLevelSlot);
+    addAll(kInputId, input.info().name, input.parameters());
+    slots.push_back(kInputLevelSlot);
     slotTargets.assign(size_t(kNumHostSlots), nullptr);
     for (size_t i = 0; i < entries.size(); ++i)
     {
@@ -239,7 +261,7 @@ AudioGraph Engine::graph() const
 
 Preset Engine::savePreset(std::string name) const
 {
-    return {std::move(name), tuner.saveState(), graph(), hostMap.save(), {}, output.saveState()};
+    return {std::move(name), tuner.saveState(), graph(), hostMap.save(), {}, false, output.saveState(), input.saveState()};
 }
 
 Parameter* Engine::findParameter(std::string_view address) const noexcept

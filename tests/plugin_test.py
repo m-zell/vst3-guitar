@@ -42,8 +42,9 @@ path, render = (str(Path(name).resolve()) for name in sys.argv[1:])    # hosts o
 guitar = load_plugin(path)
 check(guitar.is_effect, "is an effect")
 check(guitar.preamp_a_volume == 4 and guitar.cabinet_b_enclosure == "4x12", "starts with the default rig")
-check("slot_159" in guitar.parameters, "offers all host slots")
+check("slot_150" in guitar.parameters, "offers all host slots")
 check(guitar.master_output_level_db == 0, "has the master level at 0 dB")
+check(guitar.input_level_db == 0, "has the input level at 0 dB")
 
 signal = pluck(110)
 stereo = np.stack([signal, signal])

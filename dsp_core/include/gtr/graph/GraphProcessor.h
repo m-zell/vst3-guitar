@@ -55,7 +55,8 @@ public:
     /** `nodes` are in the order of graph.nodes(), already prepared. The graph must be valid. */
     ExecutionPlan(const AudioGraph& graph, const Nodes& nodes);
 
-    void process(const AudioBuffer& input, const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept;
+    void process(const AudioBuffer& input, const AudioBuffer& guitar,
+                 const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept;
     void reset() noexcept;
 
     /** All outputs arrive with this delay. */
@@ -91,7 +92,8 @@ private:
 
 /**
     Runs the current execution plan and changes to a new one without allocating, locking or clicking: the output fades
-    out for a few milliseconds, the plans are swapped and the output fades in again.
+    out for a few milliseconds, the plans are swapped and the output fades in again
+    as soon as the delays of the new plan are filled.
 */
 class GraphProcessor
 {
@@ -105,8 +107,10 @@ public:
     void publish(std::unique_ptr<ExecutionPlan> next) { slot.publish(std::move(next)); }
     void collectGarbage() { slot.collectGarbage(); }
 
-    /** Audio thread. Up to kEngineBlockSize frames. The outputs are overwritten. */
-    void process(const AudioBuffer& input, const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept;
+    /** Audio thread. Up to kEngineBlockSize frames. The outputs are overwritten. The modules listen to `guitar`, which
+        is the input before its level was changed. */
+    void process(const AudioBuffer& input, const AudioBuffer& guitar,
+                 const std::array<AudioBuffer, kNumOutputBuses>& outputs) noexcept;
     void reset() noexcept;
 
     /** Audio thread: the plan that plays now. */
@@ -118,6 +122,7 @@ private:
     RealtimeSlot<ExecutionPlan> slot;
     ExecutionPlan* plan = nullptr;
     LinearRamp fade;
+    int settling = 0; ///< Frames until the delays of a new plan are filled. It stays silent for so long.
 };
 
 } // namespace gtr

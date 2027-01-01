@@ -1,6 +1,7 @@
 #include "IPlug_include_in_plug_hdr.h"
 #include "IControls.h"
 
+#include "Drawing.h"
 #include "EditorControls.h"
 #include "RoutingView.h"
 #include "Theme.h"
@@ -63,7 +64,7 @@ bool RoutingView::isPath(const std::string& id) const
 std::string RoutingView::titleOf(const std::string& id) const
 {
     if (id == AudioGraph::kInput)
-        return "Tuner";
+        return "Input / Tuner";
     if (id == AudioGraph::kMainOutput)
         return "Master Out";
     const auto* node = graph.find(id);
@@ -244,6 +245,9 @@ void RoutingView::showSelected()
 void RoutingView::Draw(IGraphics& graphics)
 {
     graphics.FillRect(theme::canvas, mRECT);
+    const auto upper = mRECT.GetFromTop(14);
+    graphics.PathRect(upper);
+    graphics.PathFill(IPattern::CreateLinearGradient(upper, EDirection::Vertical, {{theme::edgeDark, 0}, {theme::canvas, 1}}));
     graphics.PathClipRegion(mRECT);
     for (auto y = mRECT.T + 14; y < mRECT.B; y += 20)
         for (auto x = mRECT.L + 14; x < mRECT.R; x += 20)
@@ -359,6 +363,9 @@ void RoutingView::drawWire(IGraphics& graphics, const RoutingLayout::Wire& wire)
         graphics.PathQuadraticBezierTo(corner.x, corner.y, after.x, after.y);
     }
     graphics.PathLineTo(corners.back().x, corners.back().y);
+    IStrokeOptions keepPath;
+    keepPath.mPreserve = true;
+    graphics.PathStroke(theme::edgeDark, sounds ? 5.0f : 4.0f, keepPath);
     graphics.PathStroke(sounds ? theme::wire : theme::wireSilent, sounds ? 2.0f : 1.5f);
 }
 
@@ -393,8 +400,19 @@ void RoutingView::drawBlock(IGraphics& graphics, const RoutingLayout::Block& blo
     const auto& color =
         isOutput || type == nullptr ? theme::categoryColor(gtr::ModuleCategory::Utility) : theme::categoryColor(type->category);
     const auto clipped = isOutput && host.outputHasClipped();
-    graphics.FillRoundRect(clipped ? theme::clip : lively ? color : theme::outline, area, 6);
-    graphics.FillRoundRect(isHovered ? theme::raisedHover : theme::panel, area.GetReducedFromTop(4), 2, 2, 6, 6);
+    const auto& mark = clipped ? theme::clip : lively ? color : theme::outline;
+    if (isSelected || isTarget)
+        drawing::glowAround(graphics, area, 6, theme::accent);
+    else
+        drawing::dropShadow(graphics, area, 6);
+    graphics.FillRoundRect(mark, area, 6);
+    const auto face = area.GetReducedFromTop(4);
+    graphics.FillRoundRect(isHovered ? theme::raised : theme::panelBottom, face, 2, 2, 6, 6);
+    // The coloured edge shines onto the face
+    const auto shine = face.GetFromTop(face.H() * 0.6f);
+    graphics.PathRect(shine);
+    graphics.PathFill(IPattern::CreateLinearGradient(shine, EDirection::Vertical,
+                                                     {{mark.WithOpacity(lively ? 0.3f : 0.15f), 0}, {mark.WithOpacity(0), 1}}));
     graphics.DrawRoundRect(isSelected || isTarget ? theme::accent : theme::outline, area, 6, nullptr,
                            isSelected || isTarget ? 2.0f : 1.0f);
 
@@ -403,14 +421,14 @@ void RoutingView::drawBlock(IGraphics& graphics, const RoutingLayout::Block& blo
         const auto lamp = lampArea(area);
         const auto lampX = lamp.MW() - 1, lampY = lamp.MH() + 3;
         const auto lampHovered = !dragging && hovered == Hit{Part::Lamp, block.id};
-        if (active)
-            graphics.FillCircle(theme::accent, lampX, lampY, 4);
-        graphics.DrawCircle(active || lampHovered ? theme::accent : theme::faint, lampX, lampY, 4);
+        drawing::lamp(graphics, lampX, lampY, 4, theme::accent, lively, lampHovered);
+        if (active && !lively) // on, but in a path without sound
+            graphics.FillCircle(theme::accentDeep, lampX, lampY, 3);
     }
 
     // The name in one or two lines, broken at a space or slash
     const auto& textColor = lively ? theme::text : theme::dimmed;
-    const auto font = theme::font(13.5f, textColor);
+    const auto font = theme::strongFont(13.5f, textColor);
     const auto title = titleOf(block.id);
     const auto width = area.W() - 10;
     const auto fits = [&](const std::string& text)

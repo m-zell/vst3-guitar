@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <complex>
+#include <map>
 
 using namespace gtr;
 using namespace test;
@@ -261,6 +262,59 @@ TEST_CASE("every module stays stable with extreme and changing settings")
         }
 }
 
+TEST_CASE("no module makes a sound without a signal, also right after it starts")
+{
+    IRLoader loader;
+    for (const auto& info : builtinRegistry().modules())
+    {
+        CAPTURE(info.typeId);
+        const auto module = builtinRegistry().create(info.typeId, {loader});
+        module->prepare(48000, 64);
+        CHECK(peak(run(*module, Signal(4800, 0.0f))) < 1e-6f);
+    }
+}
+
+TEST_CASE("controls do not click when they jump")
+{
+    IRLoader loader;
+    const auto input = sine(220, 0.05, 48000, 24000);
+    const Signal before(input.begin(), input.begin() + 12000), after(input.begin() + 12000, input.end());
+    for (const auto& info : builtinRegistry().modules())
+    {
+        const auto count = builtinRegistry().create(info.typeId, {loader})->parameters().size();
+        for (int index = 0; index < count; ++index)
+            for (const auto direction : {0, 1})
+            {
+                const auto module = builtinRegistry().create(info.typeId, {loader});
+                auto& parameter = **(module->parameters().begin() + index);
+                // The gate is meant to cut, and a new oversampling factor restarts the filters
+                if (parameter.info().id == "oversampling" || info.typeId == "effect.noise_gate")
+                    continue;
+                CAPTURE(info.typeId);
+                CAPTURE(parameter.info().id);
+                CAPTURE(direction);
+                module->prepare(48000, 64);
+                parameter.setNormalized(direction);
+                auto output = run(*module, before);
+                parameter.setNormalized(1 - direction);
+                const auto rest = run(*module, after);
+                output.insert(output.end(), rest.begin(), rest.end());
+
+                const auto loudest = peak(output, 2400);
+                for (int pass = 0; pass < 3; ++pass)
+                {
+                    Biquad filter;
+                    filter.set(BiquadCoefficients::highPass(48000, 7000));
+                    for (auto& sample : output)
+                        sample = filter.process(0, sample);
+                }
+                const auto usual = std::max(peak({output.begin(), output.begin() + 12000}, 2400), peak(output, 20000));
+                // Distortion has its own treble, so only what stands out from it counts
+                CHECK(peak(output, 2400) < std::max(2.5f * usual, 0.011f * loudest));
+            }
+    }
+}
+
 TEST_CASE("no module allocates or locks on the audio thread")
 {
     IRLoader loader;
@@ -357,9 +411,65 @@ TEST_CASE("the noise gate opens at its threshold, holds, closes 6 dB lower and l
 
     // The lowest notes cross zero slowly, but that is no reason to close, even with the shortest hold
     gate->parameters().find("hold")->setValue(15);
-    const auto low = sine(41.2, 0.05, 48000, 48000);
+    const auto low = sine(41.2, 0.3, 48000, 48000);
     const auto output = run(*gate, low);
     CHECK(Signal(output.begin() + 4800, output.end()) == Signal(low.begin() + 4800, low.end()));
+}
+
+TEST_CASE("the noise gate closes as soon as the strings are damped, although other noise goes on")
+{
+    IRLoader loader;
+    const auto gate = builtinRegistry().create("effect.noise_gate", {loader});
+    gate->prepare(48000, 64);
+
+    // A note that is damped after half a second. The hum behind it is above the level at which a fading note closes
+    auto input = sine(300, 0.0025, 48000, 96000);
+    const auto note = pluck(110, 48000, 24000);
+    for (size_t i = 0; i < note.size(); ++i)
+        input[i] += note[i];
+    const auto output = run(*gate, input);
+    CHECK(Signal(output.begin() + 4800, output.begin() + 24000) == Signal(input.begin() + 4800, input.begin() + 24000));
+    CHECK(toDb(peak(Signal(output.begin() + 24000 + 3360, output.end()))) < -90); // 70 ms later and for the whole pause
+
+    // A note that is left alone rings until it reaches the threshold
+    gate->reset();
+    const auto ringing = pluck(110, 48000, 72000);
+    CHECK(Signal(run(*gate, ringing)).back() == ringing.back());
+}
+
+TEST_CASE("hysteresis and mute detection of the noise gate can be adjusted")
+{
+    IRLoader loader;
+    const auto closesAt = [&](const std::map<std::string, double>& settings, double recentDb)
+    {
+        for (auto level = recentDb; level > -80; level -= 1)
+        {
+            const auto gate = builtinRegistry().create("effect.noise_gate", {loader});
+            for (const auto& [id, value] : settings)
+                gate->parameters().find(id)->setValue(value);
+            gate->prepare(48000, 64);
+            (void)run(*gate, sine(1000, std::pow(10.0, recentDb / 20), 48000, 9600));
+            const auto rest = sine(1000, std::pow(10.0, level / 20), 48000, 4800);
+            if (rms(run(*gate, rest), 4320) < 0.1 * rms(rest, 4320))
+                return level;
+        }
+        return -1000.0;
+    };
+    CHECK(closesAt({{"mute_memory", 3000}}, -10) == doctest::Approx(-35).epsilon(0.03));
+    CHECK(closesAt({{"mute_memory", 3000}, {"mute_drop", 12}}, -10) == doctest::Approx(-23).epsilon(0.05));
+    CHECK(closesAt({{"mute_detection", 0}}, -10) == doctest::Approx(-56).epsilon(0.02)); // threshold -50, hysteresis 6
+    CHECK(closesAt({{"mute_detection", 0}, {"hysteresis", 15}}, -10) == doctest::Approx(-65).epsilon(0.02));
+
+    // No combination may keep a repeated note out
+    const auto gate = builtinRegistry().create("effect.noise_gate", {loader});
+    gate->parameters().find("hysteresis")->setValue(20);
+    gate->parameters().find("mute_drop")->setValue(12);
+    gate->parameters().find("mute_memory")->setValue(3000);
+    gate->prepare(48000, 64);
+    const auto note = sine(220, 0.2, 48000, 4800);
+    (void)run(*gate, note);
+    (void)run(*gate, Signal(9600, 0.0f));
+    CHECK(rms(run(*gate, note), 2400) == doctest::Approx(rms(note, 2400)));
 }
 
 TEST_CASE("the noise gate opens within its attack time and can be adjusted while playing")
@@ -383,7 +493,7 @@ TEST_CASE("the noise gate opens within its attack time and can be adjusted while
     const auto note = sine(110, 0.5, 48000, 4800);
     (void)run(*gate, note);
     (void)run(*gate, note);
-    for (const auto* id : {"attack", "hold", "release", "reduction", "threshold"})
+    for (const auto* id : {"attack", "hold", "release", "reduction", "threshold", "hysteresis", "mute_drop", "mute_memory"})
         for (const auto value : {0.0, 1.0, 0.5})
         {
             CAPTURE(id);

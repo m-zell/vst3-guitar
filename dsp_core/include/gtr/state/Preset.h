@@ -18,7 +18,9 @@ struct Preset
     AudioGraph graph;                   ///< Including the parameters and file paths of every module.
     std::vector<std::string> hostSlots; ///< See HostParameterMap.
     std::string rigTemplate = {};       ///< Id of the RigTemplate it started from, only for the display. May be empty.
+    bool modified = false;              ///< Changed since the sound was chosen or saved, only for the display.
     ModuleState output = {};            ///< The master output. Older presets have none and get its defaults.
+    ModuleState input = {};             ///< The input level, like the master output.
 };
 
 std::string presetToJson(const Preset& preset);
@@ -37,5 +39,8 @@ Status loadPresetFile(const std::string& path, Preset& result);
 
     Path A, path B and the unprocessed input also feed the auxiliary outputs 1 to 3. */
 Preset makeDefaultPreset();
+
+/** Parameters that the modules of the default rig got after their host slots had been fixed, see HostParameterMap. */
+const std::vector<std::string>& parametersAddedLater();
 
 } // namespace gtr

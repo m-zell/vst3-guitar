@@ -1,8 +1,9 @@
 #include "gtr/state/Preset.h"
 
+#include "Files.h"
+
 #include <nlohmann/json.hpp>
 
-#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -16,11 +17,6 @@ using Json = nlohmann::ordered_json;
 
 constexpr const char* kFormat = "vst3-guitar.preset";
 constexpr int kVersion = 1;
-
-std::filesystem::path pathFromUtf8(const std::string& text)
-{
-    return {std::u8string(text.begin(), text.end())};
-}
 
 Json stateToJson(const ModuleState& state)
 {
@@ -53,6 +49,9 @@ std::string presetToJson(const Preset& preset)
     json["name"] = preset.name;
     if (!preset.rigTemplate.empty())
         json["template"] = preset.rigTemplate;
+    if (preset.modified)
+        json["modified"] = true;
+    json["input"] = stateToJson(preset.input);
     json["tuner"] = stateToJson(preset.tuner);
     json["output"] = stateToJson(preset.output);
 
@@ -90,6 +89,9 @@ Status presetFromJson(const std::string& text, Preset& result)
         Preset preset;
         preset.name = json.value("name", std::string());
         preset.rigTemplate = json.value("template", std::string());
+        preset.modified = json.value("modified", false);
+        if (json.contains("input"))
+            preset.input = stateFromJson(json.at("input"));
         if (json.contains("tuner"))
             preset.tuner = stateFromJson(json.at("tuner"));
         if (json.contains("output"))
@@ -115,10 +117,28 @@ Status presetFromJson(const std::string& text, Preset& result)
 
 Status savePresetFile(const std::string& path, const Preset& preset)
 {
-    std::ofstream file(pathFromUtf8(path), std::ios::binary);
-    if (!(file << presetToJson(preset) << '\n') || !file.flush())
-        return Status::failure("Cannot write \"" + path + "\"");
-    return Status::success();
+    return writeTextFile(path, presetToJson(preset) + "\n");
+}
+
+Status writeTextFile(const std::string& path, const std::string& text)
+{
+    const auto target = pathFromUtf8(path), temporary = pathFromUtf8(path + ".tmp");
+    const auto failure = Status::failure("Cannot write \"" + path + "\"");
+    std::error_code error;
+    {
+        std::ofstream file(temporary, std::ios::binary);
+        if (!(file << text) || !file.flush())
+        {
+            file.close();
+            std::filesystem::remove(temporary, error);
+            return failure;
+        }
+    }
+    std::filesystem::rename(temporary, target, error);
+    if (!error)
+        return Status::success();
+    std::filesystem::remove(temporary, error);
+    return failure;
 }
 
 Status loadPresetFile(const std::string& path, Preset& result)
@@ -163,6 +183,16 @@ Preset makeDefaultPreset()
     graph.connect("path_b", AudioGraph::outputId(2));
     graph.connect(AudioGraph::kInput, AudioGraph::outputId(3));
     return preset;
+}
+
+const std::vector<std::string>& parametersAddedLater()
+{
+    // Only add to the end. Every line has a fixed slot, the first one the last that is free
+    static const std::vector<std::string> addresses{
+        "gate/hysteresis",   "gate/mute_detection",   "gate/mute_drop",   "gate/mute_memory",
+        "gate_b/hysteresis", "gate_b/mute_detection", "gate_b/mute_drop", "gate_b/mute_memory",
+    };
+    return addresses;
 }
 
 } // namespace gtr
