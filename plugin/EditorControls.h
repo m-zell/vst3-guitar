@@ -11,7 +11,33 @@
 std::string fitText(iplug::igraphics::IGraphics& graphics, const iplug::igraphics::IText& font, const std::string& text,
                     float width);
 
-/** A flat button that calls a function when it is released. */
+/** The name of the plugin as a drawing. */
+class Logo final : public iplug::igraphics::IControl
+{
+public:
+    explicit Logo(const iplug::igraphics::IRECT& bounds) : IControl(bounds) { mIgnoreMouse = true; }
+
+    void Draw(iplug::igraphics::IGraphics& graphics) override;
+};
+
+/** The background of the selected module, with a mark in the colour of its category. */
+class ModulePanel final : public iplug::igraphics::IControl
+{
+public:
+    ModulePanel(const iplug::igraphics::IRECT& bounds, float heightOfHeader, const iplug::igraphics::IColor& markColor)
+        : IControl(bounds), headerHeight(heightOfHeader), color(markColor)
+    {
+        mIgnoreMouse = true;
+    }
+
+    void Draw(iplug::igraphics::IGraphics& graphics) override;
+
+private:
+    const float headerHeight;
+    const iplug::igraphics::IColor color;
+};
+
+/** A button that calls a function when it is released. */
 class TextButton final : public iplug::igraphics::IControl
 {
 public:

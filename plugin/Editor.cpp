@@ -17,7 +17,9 @@ namespace editing = gtr::editing;
 namespace
 {
 
-constexpr float kHeaderHeight = 48, kTemplatesHeight = 38, kRoutingHeight = 306, kFooterHeight = 28, kMargin = 12;
+constexpr float kHeaderHeight = 62, kTemplatesHeight = 42, kRoutingHeight = 300, kFooterHeight = 28, kMargin = 12;
+/** The part of the lower panel with the name of the module and its actions. */
+constexpr float kModuleHeader = 46;
 constexpr size_t kMaxUndo = 100;
 
 std::string fileName(const std::string& path)
@@ -30,13 +32,16 @@ std::string fileName(const std::string& path)
 void GuitarPlugin::layOut(IGraphics* graphics)
 {
     graphics->LoadFont("Roboto", ROBOTO_FN);
+    graphics->LoadFont("Roboto Medium", ROBOTO_MEDIUM_FN);
     graphics->EnableMouseOver(true);
-    graphics->AttachPanelBackground(theme::window);
+    const auto bounds = graphics->GetBounds();
+    graphics->AttachPanelBackground(IPattern::CreateLinearGradient(bounds.GetFromTop(kHeaderHeight + kTemplatesHeight),
+                                                                   EDirection::Vertical,
+                                                                   {{theme::windowTop, 0}, {theme::windowBottom, 1}}));
     textReceiver = new TextReceiver();
     graphics->AttachControl(textReceiver);
 
-    const auto bounds = graphics->GetBounds();
-    layOutHeader(graphics, bounds.GetFromTop(kHeaderHeight).GetPadded(-kMargin, -10, -kMargin, -10));
+    layOutHeader(graphics, bounds.GetFromTop(kHeaderHeight).GetPadded(-kMargin, -11, -kMargin, -11));
     layOutTemplates(graphics,
                     bounds.GetReducedFromTop(kHeaderHeight).GetFromTop(kTemplatesHeight).GetPadded(-kMargin, 0, -kMargin, -10));
 
@@ -47,8 +52,8 @@ void GuitarPlugin::layOut(IGraphics* graphics)
     const auto module = belowTemplates.GetReducedFromTop(kRoutingHeight)
                             .GetReducedFromBottom(kFooterHeight)
                             .GetPadded(-kMargin, -kMargin, -kMargin, 0);
-    graphics->AttachControl(new IPanelControl(module, theme::panel));
-    layOutModule(graphics, module.GetPadded(-kMargin));
+    graphics->AttachControl(new ModulePanel(module, kModuleHeader, colorOfSelected()));
+    layOutModule(graphics, module.GetPadded(-kMargin, -10, -kMargin, -8));
 
     const auto footer = bounds.GetFromBottom(kFooterHeight).GetHPadded(-kMargin - 4);
     statusText = new ITextControl(footer.GetReducedFromRight(180), "", theme::font(14, theme::dimmed, EAlign::Near));
@@ -65,18 +70,26 @@ void GuitarPlugin::layOut(IGraphics* graphics)
     popup->SetCellBackgroundColor(theme::accent);
     popup->SetItemColor(theme::text);
     popup->SetItemMouseoverColor(theme::window);
-    popup->SetDisabledItemColor(theme::faint);
+    popup->SetDisabledItemColor(theme::menuTitle);
     popup->SetSeparatorColor(theme::outline);
     updateTexts();
 }
 
+const IColor& GuitarPlugin::colorOfSelected() const
+{
+    const auto graph = engine.graph();
+    const auto* node = graph.find(selectedNode);
+    const auto* type = node != nullptr ? registry().find(node->type) : nullptr;
+    return theme::categoryColor(type != nullptr ? type->category : gtr::ModuleCategory::Utility);
+}
+
 void GuitarPlugin::layOutHeader(IGraphics* graphics, const IRECT& area)
 {
-    graphics->AttachControl(new ITextControl(area.GetFromLeft(300), PLUG_NAME, theme::font(24, theme::text, EAlign::Near)));
-    headerTuner = new TunerDisplay(area.GetCentredInside(330, area.H()));
+    graphics->AttachControl(new Logo(area.GetFromLeft(290)));
+    headerTuner = new TunerDisplay(area.GetCentredInside(330, 34));
     graphics->AttachControl(headerTuner);
 
-    auto rest = area;
+    auto rest = area.GetMidVPadded(14);
     const auto addButton = [&](float width, const char* label, std::function<void()> action, bool enabled = true)
     {
         graphics->AttachControl(new TextButton(rest.GetFromRight(width), label, std::move(action), false, enabled));
@@ -160,7 +173,7 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
                           : type != nullptr ? type->name
                                             : std::string();
     const auto title = node != nullptr && !node->label.empty() ? node->label : typeName;
-    const auto titleFont = theme::font(22, theme::text, EAlign::Near);
+    const auto titleFont = theme::strongFont(21, theme::text, EAlign::Near);
     IRECT measured;
     const auto titleWidth = std::min(header.W(), graphics->MeasureText(titleFont, title.c_str(), measured) + 6);
     const auto titleArea = header.GetFromLeft(titleWidth);
@@ -183,7 +196,7 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
             new ITextControl(header, fitText(*graphics, subtitleFont, subtitle, header.W()).c_str(), subtitleFont));
 
     // ---- Files ----
-    auto controls = area.GetReducedFromTop(38);
+    auto controls = area.GetReducedFromTop(kModuleHeader);
     if (auto* module = engine.module(selectedNode))
         for (const auto& property : module->properties())
         {
@@ -212,12 +225,12 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
 
     // One row of large controls or two rows of smaller ones
     const auto count = int(parameters.size());
-    constexpr float largeWidth = 112, largeHeight = 146, smallWidth = 98, smallHeight = 118;
+    constexpr float largeWidth = 112, smallWidth = 98, smallHeight = 118;
     const auto isLarge = float(count) * largeWidth <= controls.W();
     const auto rows = float(count) * smallWidth <= controls.W() ? 1 : 2;
     const auto columns = rows == 1 ? count : (count + 1) / 2;
     const auto width = std::min(isLarge ? largeWidth : smallWidth, controls.W() / float(columns));
-    const auto height = std::min(isLarge ? largeHeight : smallHeight, controls.H() / float(rows));
+    const auto height = std::min(rows == 1 ? width + 46 : smallHeight, controls.H() / float(rows));
     controls = controls.GetReducedFromTop((controls.H() - height * float(rows)) * 0.4f);
     for (size_t i = 0; i < parameters.size(); ++i)
     {

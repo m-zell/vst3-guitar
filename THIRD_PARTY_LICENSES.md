@@ -14,7 +14,8 @@ Only permissive licences are allowed in this project: MIT, BSD, ISC, Apache 2.0,
 | glad (in iPlug2) | same | Generated code, public domain; Khronos headers MIT | Loads OpenGL | Windows only |
 | [VST 3 SDK](https://github.com/steinbergmedia/vst3sdk) | 3.8.1 | MIT (since 3.8.0) | VST3 interfaces | VST3 only |
 | [nlohmann/json](https://github.com/nlohmann/json) | 3.12.0 | MIT | Presets | yes |
-| [Roboto](https://github.com/googlefonts/roboto) | 1.100141 | Apache 2.0 | Font of the editor | yes |
+| [Roboto Regular](https://github.com/googlefonts/roboto) | 1.100141 | Apache 2.0 | Font of the editor | yes |
+| [Roboto Medium](https://github.com/googlefonts/roboto/tree/v2.138) | 2.138 | Apache 2.0 | Names and titles in the editor | yes |
 | [doctest](https://github.com/doctest/doctest) | 2.5.3 | MIT | Tests | no |
 
 The Audio Unit format uses the system frameworks of macOS and iPlug2's own code. No Apple SDK source is included.
@@ -295,6 +296,7 @@ SOFTWARE.
 
 ```text
 Font data copyright Google 2012
+Roboto Medium: Copyright 2015 Google Inc. All Rights Reserved.
 
 Apache License
                            Version 2.0, January 2004

@@ -45,6 +45,7 @@ private:
 
     // ---- Editor.cpp ----
     void layOut(iplug::igraphics::IGraphics* graphics);
+    [[nodiscard]] const iplug::igraphics::IColor& colorOfSelected() const;
     void layOutHeader(iplug::igraphics::IGraphics* graphics, const iplug::igraphics::IRECT& area);
     void layOutTemplates(iplug::igraphics::IGraphics* graphics, const iplug::igraphics::IRECT& area);
     void layOutModule(iplug::igraphics::IGraphics* graphics, const iplug::igraphics::IRECT& area);

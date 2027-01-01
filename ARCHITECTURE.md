@@ -22,6 +22,7 @@ The choice can be reversed. `plugin/` is the only folder that knows iPlug2, and 
  plugin/  Plugin.cpp   host parameters, state, latency, buses
           Editor.cpp   window, controls built from the module descriptions, undo
           RoutingView  the signal flow, drawn and edited with the mouse
+          Drawing      logo, shadows, lamps; the colours are in Theme.h
           │
           │  gtr::Engine
  ─────────┼──────────────────────────────────────────────────────
