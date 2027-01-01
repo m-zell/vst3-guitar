@@ -261,8 +261,9 @@ void Chainsaw::process(AudioBuffer& buffer) noexcept
     const auto rate = sampleRate * factor;
 
     auto moved = distortionValue.advance(distortion.get());
-    moved |= lowValue.advance(low.get());
-    moved |= highValue.advance(high.get());
+    // Each step rebuilds the circuit at once, so the steps have to be smaller than for filters that glide
+    moved |= lowValue.advance(low.get(), 0.1f);
+    moved |= highValue.advance(high.get(), 0.1f);
     if (moved || factor != currentFactor)
         buildCircuits(rate);
     if (factor != currentFactor)

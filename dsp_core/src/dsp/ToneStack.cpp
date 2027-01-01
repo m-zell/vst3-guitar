@@ -29,10 +29,10 @@ void ToneStack::set(double sampleRate, double t, double m, double l) noexcept
 
     const auto c = 2 * sampleRate, c2 = c * c, c3 = c2 * c;
     const auto a0 = 1 + a1 * c + a2 * c2 + a3 * c3;
-    a = {1, (3 + a1 * c - a2 * c2 - 3 * a3 * c3) / a0, (3 - a1 * c - a2 * c2 + 3 * a3 * c3) / a0,
-         (1 - a1 * c + a2 * c2 - a3 * c3) / a0};
-    b = {(b1 * c + b2 * c2 + b3 * c3) / a0, (b1 * c - b2 * c2 - 3 * b3 * c3) / a0, (-b1 * c - b2 * c2 + 3 * b3 * c3) / a0,
-         (-b1 * c + b2 * c2 - b3 * c3) / a0};
+    coefficients.set({(b1 * c + b2 * c2 + b3 * c3) / a0, (b1 * c - b2 * c2 - 3 * b3 * c3) / a0,
+                      (-b1 * c - b2 * c2 + 3 * b3 * c3) / a0, (-b1 * c + b2 * c2 - b3 * c3) / a0,
+                      (3 + a1 * c - a2 * c2 - 3 * a3 * c3) / a0, (3 - a1 * c - a2 * c2 + 3 * a3 * c3) / a0,
+                      (1 - a1 * c + a2 * c2 - a3 * c3) / a0});
 }
 
 } // namespace gtr

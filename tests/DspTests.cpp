@@ -261,6 +261,59 @@ TEST_CASE("every module stays stable with extreme and changing settings")
         }
 }
 
+TEST_CASE("no module makes a sound without a signal, also right after it starts")
+{
+    IRLoader loader;
+    for (const auto& info : builtinRegistry().modules())
+    {
+        CAPTURE(info.typeId);
+        const auto module = builtinRegistry().create(info.typeId, {loader});
+        module->prepare(48000, 64);
+        CHECK(peak(run(*module, Signal(4800, 0.0f))) < 1e-6f);
+    }
+}
+
+TEST_CASE("controls do not click when they jump")
+{
+    IRLoader loader;
+    const auto input = sine(220, 0.05, 48000, 24000);
+    const Signal before(input.begin(), input.begin() + 12000), after(input.begin() + 12000, input.end());
+    for (const auto& info : builtinRegistry().modules())
+    {
+        const auto count = builtinRegistry().create(info.typeId, {loader})->parameters().size();
+        for (int index = 0; index < count; ++index)
+            for (const auto direction : {0, 1})
+            {
+                const auto module = builtinRegistry().create(info.typeId, {loader});
+                auto& parameter = **(module->parameters().begin() + index);
+                // The gate is meant to cut, and a new oversampling factor restarts the filters
+                if (parameter.info().id == "oversampling" || info.typeId == "effect.noise_gate")
+                    continue;
+                CAPTURE(info.typeId);
+                CAPTURE(parameter.info().id);
+                CAPTURE(direction);
+                module->prepare(48000, 64);
+                parameter.setNormalized(direction);
+                auto output = run(*module, before);
+                parameter.setNormalized(1 - direction);
+                const auto rest = run(*module, after);
+                output.insert(output.end(), rest.begin(), rest.end());
+
+                const auto loudest = peak(output, 2400);
+                for (int pass = 0; pass < 3; ++pass)
+                {
+                    Biquad filter;
+                    filter.set(BiquadCoefficients::highPass(48000, 7000));
+                    for (auto& sample : output)
+                        sample = filter.process(0, sample);
+                }
+                const auto usual = std::max(peak({output.begin(), output.begin() + 12000}, 2400), peak(output, 20000));
+                // Distortion has its own treble, so only what stands out from it counts
+                CHECK(peak(output, 2400) < std::max(2.5f * usual, 0.011f * loudest));
+            }
+    }
+}
+
 TEST_CASE("no module allocates or locks on the audio thread")
 {
     IRLoader loader;

@@ -77,6 +77,10 @@ void Distortion::process(AudioBuffer& buffer) noexcept
     if (highValue.advance(high.get()))
         highShelf.set(BiquadCoefficients::highShelf(sampleRate, 3200, highValue.value()));
 
+    // The offset clips the half-waves unevenly. Without a signal nothing may remain of it, or switching on would thump
+    constexpr float offset = 0.25f;
+    const auto rest = softClip(offset);
+
     lowCut.process(buffer);
     oversampler.process(buffer, factor,
                         [&](AudioBuffer& signal) noexcept
@@ -88,8 +92,7 @@ void Distortion::process(AudioBuffer& buffer) noexcept
                                 {
                                     auto& sample = signal.channel(channel)[i];
                                     const auto x = amount * softInput.lowPass(channel, sample);
-                                    // The offset clips the half-waves unevenly, the high-pass removes it again
-                                    const auto soft = softOutput.highPass(channel, softClip(x + 0.25f));
+                                    const auto soft = softOutput.highPass(channel, softClip(x + offset) - rest);
                                     const auto hard = hardClip(5.0f * hardInput.lowPass(channel, soft));
                                     sample = hardOutput.highPass(channel, hard);
                                 }

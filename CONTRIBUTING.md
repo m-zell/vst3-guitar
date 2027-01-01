@@ -155,7 +155,7 @@ Scale the output of the preamp to about the level of a guitar and compensate for
 
 1. **`listen()`, `process()` and `reset()` run on the audio thread.** No allocation, lock, file access, logging or exception. Allocate in `prepare()`.
 2. **The buffer is always stereo** and never longer than announced, but may be shorter.
-3. **Read parameters once per block** and smooth everything that would click: gains with `LinearRamp`, filter settings with `BlockSmoother`. Restart both in `reset()`.
+3. **Read parameters once per block** and smooth everything that would click: gains with `LinearRamp`, filter settings with `BlockSmoother`. `Biquad` and `ToneStack` glide to new coefficients by themselves. Restart both in `reset()`.
 4. **Ids are forever.** Presets and automation refer to type ids and parameter ids. Labels may change.
 5. **Oversample distortion.** Offer `Oversampler::parameter()`, get the factor from `Oversampler::factorFor()` with the factor that the module needs at 48 kHz, run the nonlinear part in `Oversampler::process()` and return `Oversampler::kLatency` from `latencySamples()`.
 6. **React to the playing** by overriding `listen()`, which receives the clean guitar before every `process()`. See `NoiseGate.cpp`.

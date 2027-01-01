@@ -1,6 +1,6 @@
 #pragma once
 
-#include "gtr/core/AudioBuffer.h"
+#include "gtr/dsp/Filters.h"
 
 #include <array>
 
@@ -28,24 +28,29 @@ class ToneStack
 public:
     explicit ToneStack(const ToneStackComponents& values) : components(values) {}
 
-    /** Control positions from 0 to 1. */
+    /** Control positions from 0 to 1. The first call after reset() applies at once, later ones glide. */
     void set(double sampleRate, double treble, double middle, double bass) noexcept;
-    void reset() noexcept { state = {}; }
+    void reset() noexcept
+    {
+        state = {};
+        coefficients.restart();
+    }
 
     float process(int channel, float input) noexcept
     {
+        const auto& [b0, b1, b2, b3, a1, a2, a3] = coefficients.next(channel);
         auto& s = state[size_t(channel)];
         const double x = input;
-        const auto y = b[0] * x + s[0];
-        s[0] = b[1] * x - a[1] * y + s[1];
-        s[1] = b[2] * x - a[2] * y + s[2];
-        s[2] = b[3] * x - a[3] * y;
+        const auto y = b0 * x + s[0];
+        s[0] = b1 * x - a1 * y + s[1];
+        s[1] = b2 * x - a2 * y + s[2];
+        s[2] = b3 * x - a3 * y;
         return float(y);
     }
 
 private:
     ToneStackComponents components;
-    std::array<double, 4> a{1, 0, 0, 0}, b{1, 0, 0, 0};
+    GlidingCoefficients<7> coefficients{{1, 0, 0, 0, 0, 0, 0}};
     std::array<std::array<double, 3>, kNumChannels> state{};
 };
 
