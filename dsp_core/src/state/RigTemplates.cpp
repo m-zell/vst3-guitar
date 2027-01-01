@@ -48,7 +48,7 @@ std::vector<RigTemplate> makeTemplates()
     change(comet.graph, "overdrive", false, {{"drive", 1.5}, {"tone", 5.5}, {"level", 3}});
     change(comet.graph, "preamp_b", false,
            {{"gain", 6}, {"bass", 4}, {"middle", 7.5}, {"treble", 5.5}, {"eq_80", -2}, {"eq_750", 3}, {"eq_6600", -2}});
-    change(comet.graph, "gate_b", false, {{"release", 250}}); // lets long notes fade out
+    change(comet.graph, "gate_b", false, {{"release", 90}}); // a little softer behind long notes
     playAmplifierB(comet.graph, -2);
     return result;
 }

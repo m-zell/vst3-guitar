@@ -77,10 +77,10 @@
         "bypassed": false,
         "parameters": {
           "attack": 1.0,
-          "hold": 40.0,
+          "hold": 20.0,
           "reduction": 100.0,
-          "release": 80.0,
-          "threshold": -55.0
+          "release": 30.0,
+          "threshold": -50.0
         }
       }
     ],
