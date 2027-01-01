@@ -7,13 +7,20 @@
 
 #include <algorithm>
 #include <array>
-#include <regex>
 #include <set>
 
 using namespace gtr;
 using test::builtinRegistry;
 
 TEST_SUITE_BEGIN("modules");
+
+namespace
+{
+bool isIdentifier(const std::string& text)
+{
+    return !text.empty() && text.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") == std::string::npos;
+}
+} // namespace
 
 TEST_CASE("every module describes itself completely")
 {
@@ -22,7 +29,10 @@ TEST_CASE("every module describes itself completely")
     for (const auto& info : builtinRegistry().modules())
     {
         CAPTURE(info.typeId);
-        CHECK(std::regex_match(info.typeId, std::regex("[a-z]+\\.[a-z0-9_]+")));
+        const auto dot = info.typeId.find('.');
+        REQUIRE(dot != std::string::npos);
+        CHECK(isIdentifier(info.typeId.substr(0, dot)));
+        CHECK(isIdentifier(info.typeId.substr(dot + 1)));
         CHECK(!info.name.empty());
         CHECK_MESSAGE(names.insert(info.name).second, "two modules look the same in the menu");
 
@@ -43,7 +53,7 @@ TEST_CASE("every module describes itself completely")
         {
             const auto& id = parameter->info().id;
             CAPTURE(id);
-            CHECK(std::regex_match(id, std::regex("[a-z0-9_]+")));
+            CHECK(isIdentifier(id));
             CHECK_MESSAGE(ids.insert(id).second, "the id is not unique");
             CHECK(!parameter->info().name.empty());
             CHECK(parameter->value() == parameter->info().defaultValue);
