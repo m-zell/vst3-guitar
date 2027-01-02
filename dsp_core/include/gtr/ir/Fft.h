@@ -9,11 +9,20 @@ namespace gtr
 class Fft
 {
 public:
-    explicit Fft(int size); ///< Must be a power of two.
+    /** Builds the tables.
+        @param size Number of complex values. Must be a power of two. */
+    explicit Fft(int size);
 
+    /** The length of every transform.
+        @return Number of complex values. */
     [[nodiscard]] int size() const noexcept { return length; }
+    /** Transforms from time to frequency in place.
+        @param real      size() values.
+        @param imaginary size() values. */
     void forward(float* real, float* imaginary) const noexcept;
-    /** Includes the scaling by 1 / size. */
+    /** Transforms from frequency to time in place. Includes the scaling by 1 / size.
+        @param real      size() values.
+        @param imaginary size() values. */
     void inverse(float* real, float* imaginary) const noexcept;
 
 private:

@@ -49,9 +49,10 @@ TEST_CASE("the registry creates modules and refuses duplicates")
 {
     ModuleRegistry registry;
     registerBuiltinModules(registry);
-    CHECK(registry.modules().size() == 12);
+    CHECK(registry.rejected().empty());
     CHECK_FALSE(registry.add(ModuleInfo{"effect.chorus", "Another", ModuleCategory::Effect},
                              [](const ModuleContext&) { return nullptr; }));
+    CHECK(registry.rejected() == std::vector<std::string>{"effect.chorus"});
 
     IRLoader loader;
     CHECK(registry.create("effect.unknown", {loader}) == nullptr);

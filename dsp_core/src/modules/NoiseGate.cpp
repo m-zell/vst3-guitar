@@ -1,5 +1,7 @@
 #include "NoiseGate.h"
 
+#include "gtr/core/ModuleRegistry.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -15,7 +17,7 @@ constexpr double kMeterSeconds = 0.3;
 
 const ModuleInfo& NoiseGate::moduleInfo()
 {
-    static const ModuleInfo info{"effect.noise_gate", "Noise Gate", ModuleCategory::Effect};
+    static const ModuleInfo info{"effect.noise_gate", "Noise Gate", ModuleCategory::Effect, 10};
     return info;
 }
 
@@ -112,6 +114,11 @@ std::string NoiseGate::status() const
     const auto guitar = level < 1e-5f ? std::string("silent") : std::to_string(std::lround(20 * std::log10(level))) + " dB";
     return std::string(shownOpen.load(std::memory_order_relaxed) ? "Gate open" : "Gate closed") + ".  Guitar: " + guitar +
            ".  Mute the strings and set the threshold a little above the level shown here.";
+}
+
+void registerNoiseGate(ModuleRegistry& registry)
+{
+    registry.add<NoiseGate>();
 }
 
 } // namespace gtr

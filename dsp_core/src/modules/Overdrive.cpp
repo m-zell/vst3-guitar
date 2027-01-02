@@ -1,11 +1,13 @@
 #include "Overdrive.h"
 
+#include "gtr/core/ModuleRegistry.h"
+
 namespace gtr
 {
 
 const ModuleInfo& Overdrive::moduleInfo()
 {
-    static const ModuleInfo info{"effect.overdrive", "Overdrive", ModuleCategory::Effect};
+    static const ModuleInfo info{"effect.overdrive", "Overdrive", ModuleCategory::Effect, 20};
     return info;
 }
 
@@ -83,6 +85,11 @@ void Overdrive::process(AudioBuffer& buffer) noexcept
             sample = volume * presence.process(channel, toneFilter.lowPass(channel, sample));
         }
     }
+}
+
+void registerOverdrive(ModuleRegistry& registry)
+{
+    registry.add<Overdrive>();
 }
 
 } // namespace gtr

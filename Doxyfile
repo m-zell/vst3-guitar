@@ -1,0 +1,21 @@
+# Interface documentation of the sound engine and of the seam to the editor. Run "mkdir -p build && doxygen" in this folder, then open
+# build/docs/html/index.html. Continuous integration runs it too, and every gap in the documentation is an error.
+PROJECT_NAME           = "ZAT Amp Sim"
+PROJECT_BRIEF          = "Interfaces of the sound engine"
+OUTPUT_DIRECTORY       = build/docs
+INPUT                  = dsp_core/include plugin/EditorHost.h plugin/RoutingLayout.h
+RECURSIVE              = YES
+STRIP_FROM_INC_PATH    = dsp_core/include
+GENERATE_LATEX         = NO
+HAVE_DOT               = NO
+
+# The first sentence of a comment is its summary
+JAVADOC_AUTOBRIEF      = YES
+BUILTIN_STL_SUPPORT    = YES
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = NO
+SORT_MEMBER_DOCS       = NO
+WARN_IF_UNDOCUMENTED   = YES
+WARN_NO_PARAMDOC       = YES
+WARN_AS_ERROR          = FAIL_ON_WARNINGS
+QUIET                  = YES

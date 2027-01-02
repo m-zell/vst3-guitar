@@ -1,5 +1,7 @@
 #include "Distortion.h"
 
+#include "gtr/core/ModuleRegistry.h"
+
 namespace gtr
 {
 
@@ -20,7 +22,7 @@ float hardClip(float x) noexcept
 
 const ModuleInfo& Distortion::moduleInfo()
 {
-    static const ModuleInfo info{"effect.distortion", "Heavy Distortion", ModuleCategory::Effect};
+    static const ModuleInfo info{"effect.distortion", "Heavy Distortion", ModuleCategory::Effect, 30};
     return info;
 }
 
@@ -108,6 +110,11 @@ void Distortion::process(AudioBuffer& buffer) noexcept
             sample = volume * highShelf.process(channel, midPeak.process(channel, lowShelf.process(channel, sample)));
         }
     }
+}
+
+void registerDistortion(ModuleRegistry& registry)
+{
+    registry.add<Distortion>();
 }
 
 } // namespace gtr

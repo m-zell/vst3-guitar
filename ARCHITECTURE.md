@@ -159,9 +159,18 @@ The tone stack is compared with a nodal analysis of its circuit in the tests. Th
 
 Impulse responses are cut to 0.2 seconds, resampled to the project and normalised to equal energy, independent of the sample rate. Only the left channel of a stereo file is used.
 
-## Registration
+## Adding modules
 
-`registerBuiltinModules()` lists all modules explicitly. Modules that register themselves through static objects would be shorter, but linkers drop such objects from static libraries without a warning. [CONTRIBUTING.md](CONTRIBUTING.md) shows the steps for a new module.
+The framework knows modules only through three interfaces: `IAudioModule` (sound, parameters, state), `ModuleInfo` (name, category, other half of an amp) and `ModuleRegistry` (creates instances from type ids). Nothing in the engine, the routing rules or the editor asks for a certain effect, amp or cabinet.
+
+`registerBuiltinModules()` is written by the build: `dsp_core/CMakeLists.txt` takes every `Name.cpp` in `src/modules` and calls its function `registerName()`. So there is no central list, and a file without its function stops the build. Modules that register themselves through static objects would need no such function, but linkers drop such objects from static libraries without a warning. The order of the menus comes from `ModuleInfo::menuPosition`.
+
+Two places name concrete modules on purpose:
+
+- **Content:** `makeDefaultPreset()` and `rigTemplates()` are sounds that happen to be written in C++. New modules do not need to be there.
+- **The path strip** (`editing::kPathType`) is a part of the framework. Splitting a path inserts it, and its block shows level, pan and polarity.
+
+`tests/ModuleTests.cpp` proves this with an effect, an amp and a cabinet that exist only in the test. [CONTRIBUTING.md](CONTRIBUTING.md) shows the steps for a new module and lists the cases in which the framework does have to change.
 
 ## Next steps
 

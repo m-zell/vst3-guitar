@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- For developers: a new module needs only its own files. The build finds and registers it, and no list in the framework has to be extended. All public interfaces have Doxygen comments, which continuous integration checks
+- An impulse response that was just loaded is now also heard at once when the cabinet has no free host parameter for *IR Source*
 - Placement rules in the editor: amps and cabinets can only be placed where the signal suits them, for example a cabinet only behind a power amp. Menus only list what fits, and a crossed circle marks unsuitable places while a block is dragged. Power amps come with a complete amp and can be replaced, but not removed on their own. Projects and presets with another order load and sound as before, and the blocks concerned are marked
 - Presets in the plugin: a list with the built-in sounds and your own presets, with search, renaming, deleting and import. The name of the current sound is always visible and marked when it was edited, and **<** and **>** go through the list. *Save* and *Save As* replace the file dialog
 - The row for quick switching shows favorites, up to eight built-in sounds or own presets. It starts with the four built-in ones

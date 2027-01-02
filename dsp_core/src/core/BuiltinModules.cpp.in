@@ -1,0 +1,12 @@
+// Written by dsp_core/CMakeLists.txt from the list of files in src/modules. Changes to this file are lost.
+#include "gtr/core/ModuleRegistry.h"
+
+namespace gtr
+{
+
+@MODULE_DECLARATIONS@
+void registerBuiltinModules(ModuleRegistry& registry)
+{
+@MODULE_CALLS@}
+
+} // namespace gtr

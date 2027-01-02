@@ -1,5 +1,7 @@
 #include "Amplifiers.h"
 
+#include "gtr/core/ModuleRegistry.h"
+
 namespace gtr
 {
 
@@ -13,8 +15,11 @@ constexpr float kLoopLevel = 0.3f; ///< Between the levels inside the amplifier 
 
 const ModuleInfo& HighGainPreamp::moduleInfo()
 {
-    static const ModuleInfo info{"preamp.modern_high_gain", "High-Gain Preamp", ModuleCategory::Preamp, "Modern High-Gain",
-                                 "power.modern_high_gain"};
+    static const ModuleInfo info{.typeId = "preamp.modern_high_gain",
+                                 .name = "High-Gain Preamp",
+                                 .category = ModuleCategory::Preamp,
+                                 .ampName = "Modern High-Gain",
+                                 .powerAmp = "power.modern_high_gain"};
     return info;
 }
 
@@ -187,6 +192,12 @@ void HighGainPowerAmp::process(AudioBuffer& buffer) noexcept
         buffer.channel(0)[i] *= gain;
         buffer.channel(1)[i] *= gain;
     }
+}
+
+void registerHighGainAmp(ModuleRegistry& registry)
+{
+    registry.add<HighGainPreamp>();
+    registry.add<HighGainPowerAmp>();
 }
 
 } // namespace gtr

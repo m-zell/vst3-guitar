@@ -26,32 +26,47 @@
 namespace gtr::placement
 {
 
+/** What is wrong with the place of a module. */
 enum class Rule
 {
-    PreampTooLate,
-    PreampWithoutPowerAmp,
-    PowerAmpTooLate,
-    CabinetBehindCabinet,
-    CabinetWithoutPowerAmp,
-    EffectAtSpeakerLevel
+    PreampTooLate,          ///< A preamp behind another preamp, a power amp or a cabinet.
+    PreampWithoutPowerAmp,  ///< Nothing behind the preamp can drive a speaker.
+    PowerAmpTooLate,        ///< A power amp behind another one or a cabinet.
+    CabinetBehindCabinet,   ///< The sound has already passed a speaker.
+    CabinetWithoutPowerAmp, ///< Part of the signal reaches the cabinet without a power amp.
+    EffectAtSpeakerLevel    ///< An effect between a power amp and its cabinet.
 };
 
+/** A module at a place that does not suit it. */
 struct Problem
 {
-    std::string node;
-    Rule rule;
+    std::string node; ///< GraphNode::id.
+    Rule rule;        ///< The rule that is broken.
+    /** Compares node and rule.
+        @return True if both are the same. */
     bool operator==(const Problem&) const = default;
 };
 
-/** All modules at places that do not suit them, in the order of nodes(). */
+/** Finds all modules at places that do not suit them.
+    @param graph    The routing to check.
+    @param registry Knows the categories. Modules of unknown types are ignored.
+    @return In the order of nodes(). Empty if everything is fine. */
 std::vector<Problem> problemsOf(const AudioGraph& graph, const ModuleRegistry& registry);
 
 /** Whether a change of the routing respects the rules and leaves a power amp in a rig that had one. Problems that were there
-   before do not count, so that an older rig can be edited and repaired step by step. `placed` is a module that the change puts
-   somewhere. It must fit there in any case. */
+    before do not count, so that an older rig can be edited and repaired step by step.
+    @param before   The routing now.
+    @param after    The routing after the change.
+    @param registry Knows the categories.
+    @param placed   Id of a module that the change puts somewhere. It must fit there in any case. Empty if there is none.
+    @return False if the editor should refuse the change. */
 bool isAllowed(const AudioGraph& before, const AudioGraph& after, const ModuleRegistry& registry, std::string_view placed = {});
 
-/** Whether a single module can be removed. Power amps can not, unless they are at a wrong place. */
+/** Whether a single module can be removed. Power amps can not, unless they are at a wrong place.
+    @param graph    The routing now.
+    @param registry Knows the categories.
+    @param id       The module to remove.
+    @return False if the editor should refuse it. */
 bool canRemove(const AudioGraph& graph, const ModuleRegistry& registry, std::string_view id);
 
 } // namespace gtr::placement

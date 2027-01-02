@@ -1,5 +1,7 @@
 #include "Chainsaw.h"
 
+#include "gtr/core/ModuleRegistry.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -40,7 +42,7 @@ double distortionResistance(double position) noexcept
 
 const ModuleInfo& Chainsaw::moduleInfo()
 {
-    static const ModuleInfo info{"effect.chainsaw", "Swedish Chainsaw", ModuleCategory::Effect};
+    static const ModuleInfo info{"effect.chainsaw", "Swedish Chainsaw", ModuleCategory::Effect, 40};
     return info;
 }
 
@@ -312,6 +314,11 @@ void Chainsaw::process(AudioBuffer& buffer) noexcept
             sample = volume * outputCapacitor.highPass(channel, sample);
         }
     }
+}
+
+void registerChainsaw(ModuleRegistry& registry)
+{
+    registry.add<Chainsaw>();
 }
 
 } // namespace gtr

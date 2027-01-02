@@ -8,7 +8,9 @@
 namespace gtr
 {
 
-/** Wait-free queue for exactly one producing and one consuming thread. Capacity must be a power of two. */
+/** Wait-free queue for exactly one producing and one consuming thread.
+    @tparam Value Copied byte by byte, so it must be trivially copyable.
+    @tparam Capacity Largest number of waiting values. Must be a power of two. */
 template <typename Value, size_t Capacity>
 class SpscQueue
 {
@@ -16,6 +18,11 @@ class SpscQueue
     static_assert(std::is_trivially_copyable_v<Value>);
 
 public:
+    /** Adds a value at the end.
+        @param value Is copied.
+        @return False if the queue is full.
+        @par Thread
+        Producer. */
     bool push(const Value& value) noexcept
     {
         const auto write = writeIndex.load(std::memory_order_relaxed);
@@ -26,6 +33,11 @@ public:
         return true;
     }
 
+    /** Takes the oldest value.
+        @param value Receives it. Stays as it was if the queue is empty.
+        @return False if the queue is empty.
+        @par Thread
+        Consumer. */
     bool pop(Value& value) noexcept
     {
         const auto read = readIndex.load(std::memory_order_relaxed);
@@ -36,7 +48,8 @@ public:
         return true;
     }
 
-    /** Only the producer may rely on this: the free space can grow at any time but not shrink. */
+    /** Whether push() would fail. Only the producer may rely on this: the free space can grow at any time but not shrink.
+        @return True if there is no space left. */
     [[nodiscard]] bool isFull() const noexcept
     {
         return writeIndex.load(std::memory_order_relaxed) - readIndex.load(std::memory_order_acquire) == Capacity;

@@ -41,6 +41,23 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel 4
 
+  docs:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the documentation of the interfaces
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends doxygen
+          mkdir -p build
+          doxygen
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZATAmpSim_interfaces
+          path: build/docs/html
+
   mac:
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.system != 'windows' || github.event_name == 'pull_request'
