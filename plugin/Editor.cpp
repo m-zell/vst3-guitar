@@ -7,6 +7,7 @@
 #include "RoutingView.h"
 #include "Theme.h"
 #include "gtr/graph/GraphEditing.h"
+#include "gtr/graph/PlacementRules.h"
 #include "gtr/state/RigTemplates.h"
 
 #include <algorithm>
@@ -159,20 +160,29 @@ void GuitarPlugin::layOutModule(IGraphics* graphics, const IRECT& area)
     auto header = area.GetFromTop(26);
     if (node != nullptr)
     {
-        const auto addButton = [&](float width, const char* label, std::function<void()> action, bool lit = false)
+        const auto addButton = [&](float width, const char* label, std::function<void()> action, bool enabled = true)
         {
-            graphics->AttachControl(new TextButton(header.GetFromRight(width), label, std::move(action), lit));
+            graphics->AttachControl(new TextButton(header.GetFromRight(width), label, std::move(action), false, enabled));
             header = header.GetReducedFromRight(width + 6);
         };
         const auto id = selectedNode;
-        addButton(74, "Remove", [this, id]
-                  { changeRouting([id](AudioGraph& changed) { return editing::remove(changed, id) ? id : std::string(); }); });
-        addButton(104, editing::isInParallelPath(graph, id) ? "Duplicate Path" : "Duplicate", [this, id]
-                  { changeRouting([id](AudioGraph& changed) { return editing::duplicatePath(changed, registry(), id); }); });
+        auto doubled = graph;
+        editing::duplicatePath(doubled, registry(), id);
+        const auto canDuplicate = gtr::placement::isAllowed(graph, doubled, registry());
+        addButton(
+            74, "Remove", [this, id]
+            { changeRouting([id](AudioGraph& changed) { return editing::remove(changed, id) ? id : std::string(); }); },
+            gtr::placement::canRemove(graph, registry(), id));
+        addButton(
+            104, editing::isInParallelPath(graph, id) ? "Duplicate Path" : "Duplicate",
+            [this, id] { changeRouting([id](AudioGraph& changed) { return editing::duplicatePath(changed, registry(), id); }); },
+            canDuplicate);
         const auto splitArea = header.GetFromRight(124);
         addButton(124, "Add Parallel Path", [this, id, splitArea] { routingView->openSplitMenu(id, splitArea); });
         const auto replaceArea = header.GetFromRight(80);
-        addButton(80, "Replace...", [this, id, replaceArea] { routingView->openReplaceMenu(id, replaceArea); });
+        addButton(
+            80, "Replace...", [this, id, replaceArea] { routingView->openReplaceMenu(id, replaceArea); },
+            routingView->canReplace(id));
     }
 #ifndef AU_API // which has no auxiliary outputs
     if (!isOutput)
@@ -477,7 +487,7 @@ void GuitarPlugin::changeRouting(const std::function<std::string(AudioGraph&)>& 
     const auto& before = step.graph;
     auto after = before;
     const auto toSelect = change(after);
-    if (toSelect.empty() || !applyRouting(after))
+    if (toSelect.empty() || !gtr::placement::isAllowed(before, after, registry()) || !applyRouting(after))
         return;
     remember(step);
 

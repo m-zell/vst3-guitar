@@ -30,7 +30,8 @@ public:
     virtual void select(const std::string& nodeId) = 0;
 
     /** Applies a change to the routing that can be undone. The function changes the graph and returns the id of the
-        module to select, or an empty string if nothing should change. */
+        module to select, or an empty string if nothing should change. A change that breaks a rule of gtr::placement
+        does nothing, so show beforehand that it is not possible. */
     virtual void changeRouting(const std::function<std::string(gtr::AudioGraph&)>& change) = 0;
 
     /** Opens a text field over the area. `done` receives the text, unless the user cancels. */

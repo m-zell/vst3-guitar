@@ -99,7 +99,7 @@ void Tremolo::process(AudioBuffer& buffer) noexcept
 } // namespace gtr
 ```
 
-CMake finds new files in this folder by itself.
+CMake finds new files in this folder by itself. The category also decides where the editor allows the module, see `gtr/graph/PlacementRules.h`.
 
 ### 3. Register it
 
